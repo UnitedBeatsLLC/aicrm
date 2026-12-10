@@ -2154,3 +2154,11 @@ broker-gate partner writes` (a standing P2 item, fixed by the lane) sitting UNSH
 - Upstream sync still blocked on `CHANGELOG`/`HANDOFF`/`VERSION`/`package.json` 166↔167+
   lineage; do not force. Re-check `git fetch` when the tree is clean of lane WIP.
 - Owner-gated list unchanged. Billing stays `lead_only` (disarmed).
+- **ContentPlanner direct-API auth probe (consensus open item) — partial, honest:**
+  live `/contentplanner/api/auth/providers` returns only `credentials` (no GitHub on
+  prod). A guessed write route (`POST /contentplanner/api/trpc/lead.create`) is 404 —
+  CP has no tRPC/custom write routes under its Next `api/` tree (only nextauth). Real
+  writes go through `NEXT_PUBLIC_API_URL` (default `http://localhost:3031`) — a
+  separate backend, not the CP Next surface. Unauth write-endpoint test on THAT
+  service is still open (need its route table / reachability). Credentials-provider
+  impersonation guard is already pinned by `tests/contentplanner-auth.test.mts`.
