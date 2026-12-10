@@ -98,10 +98,10 @@ settings, mobile shell, white-label branding).
 - [x] Inventory: global navigation + dashboard shell (v0.67.156–157)
 - [x] Inventory: leads (list + detail) (v0.67.158)
 - [x] Inventory: pipeline/deals + tasks/calendar (v0.67.159)
-- [ ] Inventory: marketing (campaigns, content, IDX) — partial via PARITY.md campaigns rows
-- [ ] Inventory: reporting/analytics
-- [ ] Inventory: settings/white-label branding
-- [ ] Inventory: mobile shell (wrapper + native)
+- [x] Inventory: marketing (campaigns, content, IDX) (v0.67.161 — Wave 4, MISSING 0)
+- [x] Inventory: reporting/analytics (v0.67.161 — Wave 5, MISSING 0)
+- [x] Inventory: settings/white-label branding (v0.67.162 — Wave 6, MISSING 0)
+- [x] Inventory: mobile shell (wrapper + native) (v0.67.162 — Wave 7, MISSING 0; native app NOT-ADOPTED)
 - [ ] Parity layout waves (per surface) + innovation flag registration
 
 ## Artifact map (reconciled 2026-12-09 — two lanes, one doctrine)

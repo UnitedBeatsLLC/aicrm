@@ -2104,3 +2104,32 @@ broker-gate partner writes` (a standing P2 item, fixed by the lane) sitting UNSH
 - Remaining inventories: settings/white-label, mobile shell. Standing owner-gated items:
   disk expansion (#8 — 89%), Muse.ai sign-in (cross-agent BLOCKED; Gemini tab awaits channel
   confirmation), CP login (#4), Tier-1 keys, Redis, freeze-lift for backup/foom-universal-20261208.
+
+## [2026-12-10] v0.67.167 — Dual-agent consensus recovered + stale-TODO honesty (mimo lane)
+
+- **Catch-up complete** from the Pi session JSONL (`~/.pi/agent/sessions/--C--Users-hyper-workspace-aicrm--/`)
+  and this MiMo session store. Pi's 30-min "go" cron (`acTo7VROFW`) is firing empty replies — do
+  not wait on it; progress is coming from the MiMo/opencode lanes.
+- **Muse.ai poll (thread `8f3e8782-3a1b-4afe-8520-2c81819e195b`, opened fresh via CDP `/json/new`
+  so no existing tab was disturbed):** recovered the Dec 9 multi-model aicrm consensus. Key
+  standing defects class: fabricated state presented as real (fake Connected badges, demo
+  revenue, identical agent listings, analytics over zero data). ContentPlanner direct-API auth
+  still untested. Empty Add-Revenue write was session-local (not a live unauth write path).
+  Report on Muse's side: `~/workspace/project-reviews/aicrm-consensus-2026-12-09.md`.
+- **Two-lane collision avoided:** this lane drafted parity wave 6 while upstream `b390d6d`
+  shipped waves 6–7 + the 10→11 settings-domain count fix. Duplicate discarded; inventories
+  remain single-sourced in `docs/UI_PARITY_INVENTORY.md`. All eight surfaces now inventoried
+  (next: parity LAYOUT waves).
+- **TODO class (a) email disclosure** was stale-open — already fixed v0.67.130 (`ab7c3b0`).
+  Marked FIXED with commit id. Still open in that class: (b) LeadAutomationsWidget mock "my"
+  filter, (c) media-pipeline / AgentProfileModal placeholder disclosures.
+- **Upstream sync blocked this cycle:** `git merge upstream/main` refused because the parallel
+  lane has uncommitted `src/app/dashboard/settings/page.tsx` (plus live background-check WIP in
+  `src/lib/actions/integrations.ts`, `prisma/schema.prisma`, `src/components/*BackgroundCheck*`).
+  Per the leave-lane-WIP-alone rule those files were not touched. origin gets this docs commit
+  plus the lane's already-committed `4a6f955` (foreclosure importer env overrides) and
+  `fdb31f8` (prettier reflow). **Next lane: merge upstream once that WIP lands, then push
+  upstream.**
+- Standing owner-gated items unchanged: disk ~84–89% (Hetzner), Muse.ai sign-in, CP login,
+  Tier-1 keys, Redis, freeze-lift `backup/foom-universal-20261208`. Billing stays `lead_only`
+  (disarmed — do not arm).

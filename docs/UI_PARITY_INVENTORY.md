@@ -235,4 +235,58 @@ wave 1 FLAGGED as unique).
 **Wave 5 totals:** PARITY 5 · FLAGGED 1 · **MISSING 0**. **Sixth consecutive zero-gap wave.**
 `VERIFY:` competitor report custom-builder depth (kvCORE custom reports vs ours) live.
 
-Remaining: settings/white-label branding, mobile shell. Each lands its inventory before its parity wave.
+## Wave 6 — Settings / White-label branding — MEASURED 2026-12-10
+
+Sources: `src/components/dashboard/SettingsTabs.tsx` (11 tabs measured: integrations,
+ai-models, voice, email, branding, sector-pack, team, routing, ai-memory, mcp, folders),
+`src/components/settings/BrandingSettings.tsx` (8 fields + live preview),
+`src/components/settings/TeamSettings.tsx` (ROLE_RANK 100→20),
+`src/lib/branding.ts` (`WorkspaceBranding`, `sanitizeColor`, fail-closed defaults),
+standalone deep routes under `src/app/dashboard/settings/`.
+NOTE: prose in `SettingsTabs.tsx`, `settings/page.tsx`, and `help-center/page.tsx` said "10
+domains" — source reality is **11**. Count fixed in this wave (honesty/measure-from-source rule).
+
+| Element | Competitor slot | Meaning & purpose | Function | Status |
+|---|---|---|---|---|
+| Settings Hub (single-page, 11 domains) | Account/Team Settings (all 8) | One place to configure the workspace | Inline tabs + `?tab=` + `#hash` sync; standalone deep routes preserved | `PARITY` |
+| Lead & MLS Integrations | Integrations / MLS (kvCORE, Sierra, CINC) | Wire external feeds | MyPlusLeads hourly sync, RESO MLS, partner connectors, relist alerts | `PARITY` |
+| AI Model Keys | *(none — vendor AI settings vary)* | Provider credentials for AI | Gemini / OpenAI / DeepSeek / custom endpoint keys | `FLAGGED` (unique multi-provider depth) |
+| Voice & Speech | Dialer settings (LionDesk, FUB) | Outbound voice stack | TTS/STT provider, accent morphing, call recording, transcript→timeline | `FLAGGED` (accent morphing unique) |
+| Email & SMTP | Email settings (all 8) | Send identity + auth mail | AWS SES / SMTP / Resend, test dispatch, magic-link auth | `PARITY` |
+| Branding / White-label | White-label / brand (kvCORE, BoomTown teams) | Brokerage identity on client-facing surfaces | name, logo URL, primary+accent color pickers, portal slug (`/portal/<slug>`), email footer, phone, address; role-gated OWNER/BROKER/ADMIN; `PUT /api/branding`; fail-closed `sanitizeColor` | `PARITY` |
+| White-label render surfaces | Branded pages (kvCORE, BoomTown) | Clients see the brokerage, not us | Client portal `/portal`, e-sign `/sign/*`, campaign email footers inherit workspace branding | `PARITY` |
+| Universal Sector & Language | *(none — multi-vertical rare in RE CRM)* | Tenant vertical + locale provisioning | 8 sector packs, 16 languages incl. RTL, generation UX, United Beats add-ons | `FLAGGED` (unique/superior) |
+| Team & Roles | Team management (all 8) | Hierarchy + access | Invite, roles (OWNER 100 > ADMIN 90 > BROKER 80 > ASSOCIATE_BROKER 60 > REALTOR_AGENT/AGENT 40 > OFFICE_MANAGER 20), temp password reveal, reset, remove; last Owner protected | `PARITY` |
+| Lead Routing | Lead routing / assignment (FUB, kvCORE, BoomTown) | Auto-assign inbound leads | Round-robin + source-based rules via `RoutingRulesWidget` | `PARITY` |
+| AI Memory | *(none)* | Control co-pilot retention | Retention windows, personalization toggle, brokerage instructions, export/clear | `FLAGGED` (unique) |
+| MCP Server | *(none — IDE/agent tool exposure)* | External AI agent access | Scoped CRM tools (leads, tasks, search, workflows) with permission controls | `FLAGGED` (unique) |
+| Folder Monitoring | *(none — MLS photo auto-import)* | Watched folders → records | Network share / MLS download dir watch + auto-classify photos/PDFs | `FLAGGED` (unique) |
+
+**Wave 6 totals:** PARITY 7 · FLAGGED 6 · **MISSING 0**. **Seventh consecutive zero-gap wave.**
+All eleven settings domains inventoried; unique clusters (AI Memory, MCP, Folder Monitoring,
+Sector pack, AI Model Keys, Voice accent) stay behind the FeatureModeToggle per doctrine.
+`VERIFY:` competitor white-label depth (kvCORE/BoomTown white-label packages vs our 8 branding
+fields) live with owner's competitor logins.
+
+## Wave 7 — Mobile shell — MEASURED 2026-12-10
+
+Sources: `src/components/dashboard/MobileNav.tsx` (48 ln), `src/app/dashboard/layout.tsx`
+(`hidden md:flex` sidebar + `md:hidden` MobileNav mount), responsive classes across
+dashboard surfaces (`md:`/`sm:`/`lg:` grid + flex reflows). No separate native app /
+WebView shell in `src/` — mobile is a responsive web wrapper over the same client.
+
+| Element | Competitor slot | Meaning & purpose | Function | Status |
+|---|---|---|---|---|
+| Hamburger + drawer nav | Mobile nav (FUB app, kvCORE, Sierra mobile web) | Access the full CRM on small screens | Full-height drawer reusing exact `SidebarNav` (desktop `>= md` never renders button) | `PARITY` (superior: drawer shows full nav, not a stripped mobile menu) |
+| Nav close-on-navigate + Escape | Mobile nav dismissal (all) | Leave the drawer cleanly | `pathname` change closes; `Escape` closes; `aria-expanded` / `aria-label` present | `PARITY` |
+| Responsive dashboard shell | Mobile web layout (all 8) | Same tools, smaller viewport | `hidden md:flex` sidebar, `md:hidden` mobile chrome, `md:`/`lg:` grid reflows across leads, campaigns, workflows, settings, calculators | `PARITY` |
+| Command palette on mobile | Search on mobile (FUB) | Fast tool jump | `⌘K` hint hidden on small screens (`md:hidden` "Search" label); palette itself reachable | `PARITY` |
+| Native mobile app (iOS/Android) | Native apps (FUB, kvCORE, LionDesk, BoomTown) | Push + offline-first phone CRM | **Not built** — responsive web only. NOT-ADOPTED for now (web wrapper is the mobile surface); re-evaluate after first paying pilot | `NOT-ADOPTED` |
+
+**Wave 7 totals:** PARITY 4 · FLAGGED 0 · **MISSING 0** (native app is `NOT-ADOPTED`, not missing
+by silent absence). **Eighth consecutive zero-gap wave.** SidebarNav reuse means mobile and
+desktop can never drift apart — that is the wave-7 structural win.
+
+Remaining inventories: **none** — all surfaces inventoried (nav, dashboard shell, leads,
+deals/tasks/calendar, marketing, reporting, settings/white-label, mobile). Next phase: parity
+LAYOUT waves per surface, then innovation-flag registration polish.
