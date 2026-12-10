@@ -2133,3 +2133,24 @@ broker-gate partner writes` (a standing P2 item, fixed by the lane) sitting UNSH
 - Standing owner-gated items unchanged: disk ~84–89% (Hetzner), Muse.ai sign-in, CP login,
   Tier-1 keys, Redis, freeze-lift `backup/foom-universal-20261208`. Billing stays `lead_only`
   (disarmed — do not arm).
+
+## [2026-12-10] v0.67.169 — media-pipeline fabricated-state fix (mimo lane)
+
+- **P1 honest-UI (Dec 9 consensus worst class):** `integration-workflow.tsx` no longer
+  shows a hardcoded green `Connected` badge, no longer invents `123-main-st.realestatecrm.com`,
+  and both previously-dead buttons (`Sync to CRM Site`, `Draft Social Posts`) now fire honest
+  handlers that say nothing was sent. Social checkboxes are disabled with
+  "Not connected — OAuth keys pending." Copy matches IntegrationCenter / social / image-workflow
+  disclosure pattern.
+- **Pin:** `tests/media-pipeline-honesty.test.mts` (4 source-pinning cases). Full suite
+  336 pass / 0 fail / 2 skipped. `tsc --noEmit` clean.
+- **TODO class closed:** simulation/mock disclosure (a)(b)(c) plus this new (d) are all
+  disclosed or fixed. Remaining named gaps stay: partners permission enforcement (disclosed
+  but not enforced), MyPlusLeads additional phones, React #310 branding tab (`key={active}`
+  untried), IDX `domain` filter product call.
+- Parallel lane landed `v0.67.168` FOOM docs + CyberBackgroundChecks (`48cb81d` / `8d59809`)
+  in the same window — this bump is origin-aware `0.67.169` above that. Uncommitted lane
+  leftovers left alone: `.pi/tasks/*.json`, `prisma/dev.db` + timestamped backups.
+- Upstream sync still blocked on `CHANGELOG`/`HANDOFF`/`VERSION`/`package.json` 166↔167+
+  lineage; do not force. Re-check `git fetch` when the tree is clean of lane WIP.
+- Owner-gated list unchanged. Billing stays `lead_only` (disarmed).

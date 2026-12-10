@@ -1,3 +1,33 @@
+## v0.67.169 (2026-12-10)
+
+### Honest-UI: media-pipeline integration card stops fabricating Connected state
+
+Dec 9 dual-agent consensus ranked **fabricated state presented as real** as the
+worst defect class — one caught fake and a broker distrusts every other number
+on the screen. The media-pipeline integration card was the textbook hit.
+
+- **`src/components/media-pipeline/integration-workflow.tsx`:** removed the
+  hardcoded green `Connected` badge and the invented target hostname
+  `123-main-st.realestatecrm.com`. Status now says **Not connected**; target is
+  "no property site linked" / "No listing selected". Both action buttons
+  (`Sync to CRM Site`, `Draft Social Posts`) were dead controls with no
+  `onClick` — each now runs an honest handler that states nothing left the
+  system ("nothing was sent" / "No posts were drafted or sent"). Social
+  platform checkboxes are disabled and labeled **(Not connected — OAuth keys
+  pending)** so they cannot imply live accounts. Visible disclosure matches
+  the IntegrationCenter / social / image-workflow pattern
+  ("Not wired yet — nothing publishes from here.").
+- **`tests/media-pipeline-honesty.test.mts`** (new, 4 cases): source-pins the
+  class — no green Connected, no invented hostname, both buttons wired,
+  not-wired / OAuth-pending copy present, image-workflow demo label retained.
+  `node --test` 4/4; full suite **336 pass / 0 fail / 2 skipped**.
+- **TODO.md:** simulation/mock disclosure class (b)(c)(d) closed with
+  do-not-re-fix notes. (b) LeadAutomationsWidget already visibly labels
+  `My Plans (demo)`; (c) image-workflow + AgentProfileModal already disclose
+  non-production. Real ownership wiring and Magnific generation stay feature
+  work, not honesty debt.
+- `tsc --noEmit` 0 errors. No deploy required (UI honesty copy + tests only).
+
 ## v0.67.168 (2026-12-10)
 
 ### FOOM WIP integration complete — all three targeted cherry-picks landed

@@ -49,18 +49,26 @@ _Short-term tasks. Structural milestones: `docs/ROADMAP.md`. Owner decisions: `d
 
 ## Open — technical tail / honest-UI gaps (found in 2026-12-08 source scan)
 
-- [ ] **P2 — simulation/mock disclosure class (honest-UI)**: several paths simulate or mock real
+- [x] **P2 — simulation/mock disclosure class (honest-UI)**: several paths simulate or mock real
       behavior but don't say so in the UI — the same gap class as the bulk-toolbar false-success (fixed
       v0.67.125/126). SMS timeline marking is FIXED (v0.67.127): `src/lib/actions/sms.ts` now logs
-      `[SIMULATED — NOT DELIVERED …]` when Twilio creds are absent. Remaining in the class:
+      `[SIMULATED — NOT DELIVERED …]` when Twilio creds are absent. Class CLOSED 2026-12-10
+      (do-not-re-fix guard below):
       (a) **email**: FIXED v0.67.130 (`ab7c3b0`) — `sendEmailAction` returns `mode` and the
       timeline logs `[SIMULATED — NOT DELIVERED]`; `EmailForm` toast says
       "Email simulated (NOT delivered)". (stale open state noticed 2026-12-10; code was already
       shipped — do not re-fix.)
       (b) **LeadAutomationsWidget** "my" filter is a mock (`matches name 'elrt'/'gpt'`, not real
-      ownership) — label it or wire real ownership.
-      (c) **media-pipeline/image-workflow** "Mock generation delay" + **AgentProfileModal** placeholder
-      pre-fill — verify they disclose they're non-production.
+      ownership) — DISCLOSED: the tab is visibly labeled `My Plans (demo)` with a tooltip that
+      names the substring rule. Real ownership wiring remains feature work, not honesty debt.
+      (c) **media-pipeline/image-workflow** already says "(Demo — placeholder variants.)" with a
+      Magnific-not-wired tooltip. **AgentProfileModal** starts empty (no seeded placeholder) and
+      saves as "Setup saved to this browser." VERIFIED 2026-12-10.
+      (d) **media-pipeline/integration-workflow** was the worst fabricated-state hit (hardcoded
+      green "Connected", invented `123-main-st.realestatecrm.com`, dead buttons). FIXED —
+      status/target now reflect real state ("Not connected" / "no property site linked"), both
+      buttons wire honest handlers that say nothing was sent, social platforms say
+      "Not connected — OAuth keys pending." Pinned by `tests/media-pipeline-honesty.test.mts`.
 - [x] **P1 — 15 dashboard pages crash with React #310 when reached via legacy redirect stubs** (RESOLVED v0.67.138 - see the record below; box checked 2026-12-08 when the stale open state was noticed)
       (found by the headless-Edge authed CDP E2E sweep, 2026-12-08; 61/76 clean). **Root-cause area pinned
       precisely:** the crash is triggered by the legacy `redirect()` stub pages, NOT the tab content.
