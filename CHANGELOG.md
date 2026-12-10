@@ -1,3 +1,37 @@
+## v0.67.168 (2026-12-10)
+
+### FOOM WIP integration complete — all three targeted cherry-picks landed
+
+Repo-sync retained upstream branches (`upstream/backup/foom-universal-20261208`)
+carried real WIP from the same project forked at v0.67.52. Protocol #404's next
+pass executed the ROADMAP cherry-pick plan. The FOOM branch was **not** merged
+wholesale — base divergence would have regressed this repo.
+
+- **Optical theme** (`95412d2`): additive UI components (`components/optical/*`).
+  Wiring decision (where the theme is exposed) still open.
+- **CyberBackgroundChecks enrichment** (`48cb81d`, this release's main code):
+  `src/lib/cyberbackgroundchecks{,-sync}.ts`, `api/integrations/background-check`,
+  `api/cron/backgroundchecks`, settings form + lead-page `BackgroundCheckEnrichment`.
+  Adapted to current structure: `requireWorkspaceAccess` on every action (FOOM
+  trusted client-supplied `workspaceId`), `fmtDateTime()` (hydration-determinism
+  ratchet), Prisma model `CyberBackgroundChecksIntegration` applied as targeted
+  DDL after a timestamped `dev.db` backup (DEPLOY.md migrations-vs-live-DB landmine
+  — no `prisma migrate deploy`). Wired into Settings -> Integrations ("People &
+  Background Checks") and a new "Background Check" lead-detail tab.
+  Honest-when-unconfigured: cyberbackgroundchecks.com has no public API (Cloudflare
+  managed challenge), so the client builds operator deep links and reports
+  `blocked`/`unavailable` instead of fabricating records. `CYBERBG_API_KEY` +
+  `CYBERBG_API_ENDPOINT` reserved for a future official API.
+- **Foreclosure** (`4a6f955`): the take half only. `CRM_ROOT`/`DATABASE_PATH`
+  env overrides on `import_legalnews_foreclosures.py`. Adjudicated refusals kept
+  and documented in-file: `now_ms()` timestamps stay integer ms (mixing ISO breaks
+  `ORDER BY createdAt` and every date query in the lead pipeline), and agent
+  contact emails stay `.local` placeholders (the FOOM branch carried real personal
+  Gmail addresses). Macomb pull + auto-tag pieces were already in HEAD.
+
+**Verification:** `tsc --noEmit` 0 errors; eslint on touched files clean;
+`npm test` 332 pass / 0 fail / 2 skipped (live-server suites need a running app).
+
 ## v0.67.167 (2026-12-10)
 
 ### Dual-agent consensus log recovered + honest-UI stale-state cleanup (docs)

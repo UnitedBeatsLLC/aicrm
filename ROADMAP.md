@@ -60,7 +60,20 @@ upstream branches (no data loss) and should be integrated by **targeted cherry-p
   optical-sound — purely additive UI components (lowest-risk cherry-pick). Needs a
   wiring decision (where the theme is exposed) before landing.
 
-**Integration plan (future):** cherry-pick each feature onto current main, adapt to the
-0.67.163 structure, gate the external-service ones (background checks) behind a config
-flag like the billing/dispatch pattern (present + honest when unconfigured), and verify
-tsc/tests per feature. Do NOT merge the FOOM branch wholesale.
+**Integration plan (executed 2026-12-10, Protocol #404 next-pass):** all three
+features cherry-picked onto current main, adapted to the current structure,
+external-service ones gated like the billing/dispatch pattern (present + honest
+when unconfigured), tsc/tests verified per feature. FOOM branch NOT merged wholesale.
+
+- **Optical theme** — landed `95412d2` (additive components; wiring decision still open).
+- **Background-check** — landed `48cb81d`. Adapted to `requireWorkspaceAccess`
+  (FOOM trusted client workspaceId), `fmtDateTime()` (hydration ratchet), and a
+  Prisma model applied as targeted DDL (DEPLOY.md migrations landmine). Wired into
+  Settings -> Integrations and a lead-detail "Background Check" tab. The site has
+  no public API; deep links + paste-back only. `CYBERBG_API_KEY`/`_ENDPOINT`
+  reserved for a future official API.
+- **Foreclosure** — landed `4a6f955` (the take half). Adjudicated refusals kept:
+  `now_ms()` timestamps stay integer ms (ISO would break `ORDER BY createdAt`
+  and every date query in the lead pipeline), and agent Gmail imports stay
+  `.local` placeholders. The Macomb pull + auto-tag pieces were already in HEAD;
+  the only FOOM delta left on that path is the refused ISO/Gmail change.
