@@ -69,6 +69,7 @@ model Workspace {
   blogPosts      BlogPost[]
   propertyListings       PropertyListing[]
   myPlusLeadsIntegrations MyPlusLeadsIntegration[]
+  cyberBackgroundChecks   CyberBackgroundChecksIntegration[]
   partners       Partner[]
   referrals      Referral[]
   partnerPermissions PartnerPermission[]
@@ -557,6 +558,27 @@ model MyPlusLeadsIntegration {
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, email])
+}
+
+// CyberBackgroundChecks per-workspace integration settings. The site has no
+// public API (Cloudflare bot wall), so this only stores operator preferences
+// (active flag + preferred search mode) and batch bookkeeping. The reserved
+// apiKey field is for a future official endpoint — nothing is invented when
+// it is absent.
+model CyberBackgroundChecksIntegration {
+  id           String    @id @default(cuid())
+  isActive     Boolean   @default(true)
+  apiKey       String? // Reserved for a future official API key (site currently has none)
+  searchMode   String    @default("name") // name | address | phone | email
+  lastRunAt    DateTime?
+  lastRunCount Int       @default(0)
+  workspaceId  String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId])
 }
 
 model PropertyListing {

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { Search, ShieldAlert, ToggleRight, ToggleLeft } from 'lucide-react';
 import { MyPlusLeadsSettingsForm } from '@/components/MyPlusLeadsSettingsForm';
+import { CyberBackgroundChecksSettingsForm } from '@/components/CyberBackgroundChecksSettingsForm';
 import { getNotificationPreferencesAction, updateNotificationPreferencesAction } from '@/lib/actions/notification';
 
 type PartnerProduct = {
@@ -80,9 +81,11 @@ const CATEGORIES = [
 
 export default function IntegrationCenterClient({
   initialData,
+  cyberBgData = null,
   workspaceId
 }: {
   initialData: any;
+  cyberBgData?: any;
   workspaceId: string;
 }) {
   const router = useRouter();
@@ -299,6 +302,22 @@ export default function IntegrationCenterClient({
               </button>
             </div>
           </div>
+        </div>
+
+        {/* People & Background Checks — CyberBackgroundChecks enrichment */}
+        <div className="bg-card border border-border rounded-2xl p-6 space-y-4 shadow-sm mt-6 lg:col-span-12">
+          <div className="flex items-center gap-2 border-b border-border/40 pb-3">
+            <Search className="w-5 h-5 text-indigo-500" />
+            <h3 className="text-sm font-black text-foreground uppercase tracking-wider">
+              People & Background Checks
+            </h3>
+          </div>
+          <p className="text-xs text-muted-foreground font-semibold leading-relaxed">
+            Enrich leads with CyberBackgroundChecks people-search deep links and pasted findings.
+            The site has no public API (bot-protected), so this tool opens operator-assisted searches
+            and records what you paste back — it never invents records.
+          </p>
+          <CyberBackgroundChecksSettingsForm initialData={cyberBgData} workspaceId={workspaceId} />
         </div>
 
       </div>

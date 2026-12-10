@@ -31,9 +31,12 @@ export default async function SettingsPage() {
   const access = await requireWorkspaceAccess(session);
   const workspaceId = access.workspaceId || session.user?.workspaceId || 'default';
 
-  const [integrationData, emailConfig, rawVoiceConfig] = await Promise.all([
+  const [integrationData, cyberBgData, emailConfig, rawVoiceConfig] = await Promise.all([
     workspaceId && workspaceId !== 'default'
       ? prisma.myPlusLeadsIntegration.findFirst({ where: { workspaceId } }).catch(() => null)
+      : Promise.resolve(null),
+    workspaceId && workspaceId !== 'default'
+      ? prisma.cyberBackgroundChecksIntegration.findUnique({ where: { workspaceId } }).catch(() => null)
       : Promise.resolve(null),
     getEmailConfig().catch(() => ({
       provider: 'SIMULATION' as const,
@@ -56,6 +59,7 @@ export default async function SettingsPage() {
       <SettingsTabs
         workspaceId={workspaceId}
         integrationData={integrationData}
+        cyberBgData={cyberBgData}
         emailConfig={emailConfig}
         voiceConfig={safeVoiceConfig}
       />

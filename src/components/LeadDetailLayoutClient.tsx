@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 // Deterministic SSR-safe formatters — bare toLocale*() caused React #418 hydration
 // mismatches on every lead detail page (caught by the instance registry, v0.67.73).
 import { fmtDate, fmtDateTime, fmtNum, fmtMoney } from '@/lib/format-display';
+import { BackgroundCheckEnrichment } from '@/components/BackgroundCheckEnrichment';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -232,6 +233,7 @@ export default function LeadDetailLayoutClient({
     | 'documents'
     | 'automations'
     | 'communications'
+    | 'background'
   >('overview');
 
   // Inline Note Logging State
@@ -1699,6 +1701,7 @@ export default function LeadDetailLayoutClient({
               { id: 'documents', label: 'Documents' },
               { id: 'automations', label: 'Automations & Plans' },
               { id: 'communications', label: 'Communications Dialer' },
+              { id: 'background', label: 'Background Check' },
             ].map((tab) => (
               <button
                 type="button"
@@ -3399,6 +3402,22 @@ export default function LeadDetailLayoutClient({
           </div>
         </div>
       )}
+
+            {/* BACKGROUND CHECK TAB — CyberBackgroundChecks deep links + paste-back */}
+            {activeTab === 'background' && (
+              <div className="space-y-4">
+                <BackgroundCheckEnrichment
+                  leadId={lead.id}
+                  contact={{
+                    firstName: lead.contact.firstName,
+                    lastName: lead.contact.lastName,
+                    email: lead.contact.email,
+                    phone: lead.contact.phone,
+                    address: lead.contact.address,
+                  }}
+                />
+              </div>
+            )}
     </div>
   );
 }
