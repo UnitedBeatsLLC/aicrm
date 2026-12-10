@@ -96,8 +96,18 @@ if (cmd === 'inspect') {
     if (el) el.focus();
     return 'FOCUSED';
   })()`);
-  await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', windowsVirtualKeyCode: 13, key: 'Enter', code: 'Enter' });
-  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', windowsVirtualKeyCode: 13, key: 'Enter', code: 'Enter' });
+  await cdp.send('Input.dispatchKeyEvent', {
+    type: 'rawKeyDown',
+    windowsVirtualKeyCode: 13,
+    key: 'Enter',
+    code: 'Enter',
+  });
+  await cdp.send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    windowsVirtualKeyCode: 13,
+    key: 'Enter',
+    code: 'Enter',
+  });
   console.log('sent real Enter via CDP');
   // Submission relies SOLELY on the real CDP Enter above. An earlier button-click
   // fallback over-matched (b.type === 'submit' hits ANY form button, e.g. "Back to

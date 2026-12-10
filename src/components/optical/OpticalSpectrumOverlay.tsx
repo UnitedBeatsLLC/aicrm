@@ -16,14 +16,15 @@ export function OpticalSpectrumOverlay({ state }: OpticalSpectrumOverlayProps) {
 
     // 1. Prescription-based font scale:
     // Positive diopters (+0.25 to +6.00) provide reading glasses magnification (1.00x to 1.25x)
-    const fontScale = state.prescriptionStrength > 0
-      ? 1 + Math.min(0.25, (state.prescriptionStrength / 6.0) * 0.25)
-      : 1;
+    const fontScale =
+      state.prescriptionStrength > 0
+        ? 1 + Math.min(0.25, (state.prescriptionStrength / 6.0) * 0.25)
+        : 1;
 
     // 2. Acuity contrast curve:
     // Higher prescriptions increase edge contrast to reduce eye fatigue
     const absDiopter = Math.abs(state.prescriptionStrength);
-    const contrastBoost = 1 + (absDiopter * 0.02) + (state.acuitySharpness ? 0.04 : 0);
+    const contrastBoost = 1 + absDiopter * 0.02 + (state.acuitySharpness ? 0.04 : 0);
 
     // 3. Transparency & Blur properties
     const glassOpacity = Math.max(0.1, 1 - (state.transparency / 100) * 0.45);
@@ -87,7 +88,7 @@ export function OpticalSpectrumOverlay({ state }: OpticalSpectrumOverlayProps) {
       };
     }
 
-    const band = LUMBROS_SPECTRUM_BANDS.find(b => b.wavelength === state.spectrumWavelength);
+    const band = LUMBROS_SPECTRUM_BANDS.find((b) => b.wavelength === state.spectrumWavelength);
     if (!band || !band.filterStyle) {
       return null;
     }

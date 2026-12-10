@@ -158,8 +158,8 @@ export default async function DealsPage() {
             Stage probabilities (forecast weighting)
           </summary>
           <p className="mt-2 text-xs text-muted-foreground">
-            Set how likely each stage is to close. The board column footers project
-            weighted revenue (stage total x probability). Whole percentages, 0-100.
+            Set how likely each stage is to close. The board column footers project weighted revenue
+            (stage total x probability). Whole percentages, 0-100.
           </p>
           <form action={saveStageProbabilities} className="mt-3 flex flex-wrap items-end gap-3">
             {DEAL_STAGES.map((s) => (
@@ -191,91 +191,87 @@ export default async function DealsPage() {
 
       <div className="flex-1 overflow-x-auto pb-4">
         <DealGrabProvider>
-        <div className="flex gap-4 h-full min-w-max">
-          {stages.map((stage) => {
-            const stageDeals = deals.filter((d) => d.stage === stage.id);
-            const stageTotal = stageDeals.reduce((sum, d) => sum + (d.value || 0), 0);
+          <div className="flex gap-4 h-full min-w-max">
+            {stages.map((stage) => {
+              const stageDeals = deals.filter((d) => d.stage === stage.id);
+              const stageTotal = stageDeals.reduce((sum, d) => sum + (d.value || 0), 0);
 
-            return (
-              <DroppableStageColumn key={stage.id} stageId={stage.id}>
-                <div className="p-4 border-b border-border flex justify-between items-center bg-muted/20 rounded-t-xl">
-                  <h3 className="font-semibold">{stage.label}</h3>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium bg-background px-2 py-1 rounded-full border border-border">
-                      {stageDeals.length}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-2 flex-1 overflow-y-auto space-y-2">
-                  {stageDeals.map((deal) => (
-                    <DraggableDealCard
-                      key={deal.id}
-                      dealId={deal.id}
-                      fromStage={stage.id}
-                    >
-                      <div className="flex justify-between items-start mb-2">
-                        <Link
-                          href={`/dashboard/deals/${deal.id}`}
-                          className="font-medium text-sm group-hover:text-primary transition-colors"
-                        >
-                          {deal.title}
-                        </Link>
-                      </div>
-                      <div className="text-xs text-muted-foreground mb-3">
-                        {deal.contact.firstName} {deal.contact.lastName}
-                      </div>
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="font-semibold text-foreground">
-                          {deal.value
-                            ? new Intl.NumberFormat('en-US', {
-                                style: 'currency',
-                                currency: 'USD',
-                                maximumFractionDigits: 0,
-                              }).format(deal.value)
-                            : '--'}
-                        </span>
-                        <span className="text-muted-foreground">{fmtDate(deal.createdAt)}</span>
-                      </div>
-                    </DraggableDealCard>
-                  ))}
-
-                  {stageDeals.length === 0 && (
-                    <div className="h-24 border-2 border-dashed border-border rounded-lg flex items-center justify-center text-xs text-muted-foreground">
-                      No deals
+              return (
+                <DroppableStageColumn key={stage.id} stageId={stage.id}>
+                  <div className="p-4 border-b border-border flex justify-between items-center bg-muted/20 rounded-t-xl">
+                    <h3 className="font-semibold">{stage.label}</h3>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-medium bg-background px-2 py-1 rounded-full border border-border">
+                        {stageDeals.length}
+                      </span>
                     </div>
-                  )}
-                </div>
+                  </div>
 
-                <div className="p-3 border-t border-border text-xs text-muted-foreground flex justify-between bg-muted/5 rounded-b-xl">
-                  <span>Total Value:</span>
-                  <span className="font-medium">
-                    {new Intl.NumberFormat('en-US', {
-                      style: 'currency',
-                      currency: 'USD',
-                      maximumFractionDigits: 0,
-                    }).format(stageTotal)}
-                  </span>
-                  {probabilityByStage.get(stage.id) ? (
-                    <span
-                      className="font-medium text-primary"
-                      title="Projected value: stage total x close probability (set in Stage probabilities)"
-                    >
-                      Weighted:{' '}
+                  <div className="p-2 flex-1 overflow-y-auto space-y-2">
+                    {stageDeals.map((deal) => (
+                      <DraggableDealCard key={deal.id} dealId={deal.id} fromStage={stage.id}>
+                        <div className="flex justify-between items-start mb-2">
+                          <Link
+                            href={`/dashboard/deals/${deal.id}`}
+                            className="font-medium text-sm group-hover:text-primary transition-colors"
+                          >
+                            {deal.title}
+                          </Link>
+                        </div>
+                        <div className="text-xs text-muted-foreground mb-3">
+                          {deal.contact.firstName} {deal.contact.lastName}
+                        </div>
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="font-semibold text-foreground">
+                            {deal.value
+                              ? new Intl.NumberFormat('en-US', {
+                                  style: 'currency',
+                                  currency: 'USD',
+                                  maximumFractionDigits: 0,
+                                }).format(deal.value)
+                              : '--'}
+                          </span>
+                          <span className="text-muted-foreground">{fmtDate(deal.createdAt)}</span>
+                        </div>
+                      </DraggableDealCard>
+                    ))}
+
+                    {stageDeals.length === 0 && (
+                      <div className="h-24 border-2 border-dashed border-border rounded-lg flex items-center justify-center text-xs text-muted-foreground">
+                        No deals
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-3 border-t border-border text-xs text-muted-foreground flex justify-between bg-muted/5 rounded-b-xl">
+                    <span>Total Value:</span>
+                    <span className="font-medium">
                       {new Intl.NumberFormat('en-US', {
                         style: 'currency',
                         currency: 'USD',
                         maximumFractionDigits: 0,
-                      }).format(
-                        weightedPipelineValue(stageTotal, probabilityByStage.get(stage.id) ?? 0),
-                      )}
+                      }).format(stageTotal)}
                     </span>
-                  ) : null}
-                </div>
-              </DroppableStageColumn>
-            );
-          })}
-        </div>
+                    {probabilityByStage.get(stage.id) ? (
+                      <span
+                        className="font-medium text-primary"
+                        title="Projected value: stage total x close probability (set in Stage probabilities)"
+                      >
+                        Weighted:{' '}
+                        {new Intl.NumberFormat('en-US', {
+                          style: 'currency',
+                          currency: 'USD',
+                          maximumFractionDigits: 0,
+                        }).format(
+                          weightedPipelineValue(stageTotal, probabilityByStage.get(stage.id) ?? 0),
+                        )}
+                      </span>
+                    ) : null}
+                  </div>
+                </DroppableStageColumn>
+              );
+            })}
+          </div>
         </DealGrabProvider>
       </div>
     </div>
