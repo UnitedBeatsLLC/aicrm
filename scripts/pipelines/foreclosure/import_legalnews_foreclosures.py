@@ -23,8 +23,15 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, Optional, Tuple
 from zoneinfo import ZoneInfo
 
-BASE_DIR = Path(__file__).resolve().parents[1]
-DB_PATH = BASE_DIR / "prisma" / "dev.db"
+# Paths overridable via env so the pipeline can run against a relocated CRM or a
+# non-default DB without editing the script. Portability half of a cherry-pick from
+# upstream/backup/foom-universal-20261208. The FOOM commit's other half — switching
+# createdAt/updatedAt from now_ms() to ISO strings — was deliberately NOT taken:
+# current rows are written as integer ms, mixing formats would break ORDER BY
+# createdAt and every date query in the lead pipeline, and there is no evidence the
+# change is wanted (dev.db is empty and the tests assert no format).
+BASE_DIR = Path(os.environ.get("CRM_ROOT", str(Path(__file__).resolve().parents[1])))
+DB_PATH = Path(os.environ.get("DATABASE_PATH", str(BASE_DIR / "prisma" / "dev.db")))
 SOURCE_URL = "https://www.legalnews.com/County/GetNotices?location=2"
 SOURCE_PAGE_URL = "https://www.legalnews.com/County/Notices?location=macomb"
 WORKSPACE_NAME = "Excel Legacy Realty Team"
