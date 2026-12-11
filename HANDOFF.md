@@ -2162,3 +2162,16 @@ broker-gate partner writes` (a standing P2 item, fixed by the lane) sitting UNSH
   separate backend, not the CP Next surface. Unauth write-endpoint test on THAT
   service is still open (need its route table / reachability). Credentials-provider
   impersonation guard is already pinned by `tests/contentplanner-auth.test.mts`.
+
+## [2026-12-11] v0.67.170 — React #310 `key={active}` lever applied (mimo lane)
+
+- **Loop re-armed** as `504e2ffa` (`*/30 * * * *`) after `cron list` came back empty
+  (durable=false job from the prior window did not survive). Full Master Directive
+  recovered from session history and is the recurring prompt again.
+- **SettingsTabs panel remount:** the untried `key={active}` lever from TODO is now
+  on the inline panel wrapper. Pin in `tests/consolidation.test.mts` forbids
+  `router.replace(` on this surface (comments reworded so the guard matches code).
+- **Still open:** live #310 measurement after deploy (`scripts/cdp-click-tabs.mjs`,
+  3–5 passes). Do not re-apply the lever. If rate is not 0, stop userland mitigation.
+- Upstream merge still blocked on version-lineage conflicts (upstream at 0.67.167).
+- Owner-gated list unchanged. Billing stays `lead_only` (disarmed).

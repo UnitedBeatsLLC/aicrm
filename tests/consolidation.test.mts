@@ -45,6 +45,25 @@ test('SettingsTabs never imports panels from route files (redirect stubs crash t
   );
 });
 
+test('SettingsTabs panel remounts per tab via key={active} (React #310 residual)', () => {
+  const src = read('src/components/dashboard/SettingsTabs.tsx');
+  assert.match(
+    src,
+    /key=\{active\}/,
+    'tab-panel wrapper must carry key={active} to force a clean fiber mount per tab',
+  );
+  assert.match(
+    src,
+    /history\.replaceState/,
+    'tab flips must use replaceState — router.replace reopens trigger A of the #310 race',
+  );
+  assert.doesNotMatch(
+    src,
+    /router\.replace\(/,
+    'do not reintroduce router.replace on this surface (v0.67.138 do-not-retry)',
+  );
+});
+
 test('team chat route redirects into the unified inbox', () => {
   const src = read('src/app/dashboard/chat/page.tsx');
   assert.match(src, /redirect\('\/dashboard\/inbox'\)/, 'chat must redirect to the inbox that embeds TeamChat');

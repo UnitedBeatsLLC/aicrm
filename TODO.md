@@ -33,10 +33,12 @@ _Short-term tasks. Structural milestones: `docs/ROADMAP.md`. Owner decisions: `d
       TRIED AND MEASURED (see v0.67.135-137 CHANGELOG): startTransition batching = neutral (3/6
       clean); history.replaceState no-render URL sync = WORSE (2/10 clean — instant tab flips raise
       collision odds). All userland components on the path have fixed hook shapes (audited), so the
-      variable-hook render is the known App Router/React dispatcher race. **Next untried lever:**
-      `key={active}` on the tab-panel wrapper to force clean fiber mounts per tab (small, cheap).
-      Watch for the framework patch that closes the race upstream. Do NOT re-try the two measured
-      failures.
+      variable-hook render is the known App Router/React dispatcher race. **`key={active}` on the
+      tab-panel wrapper is APPLIED (v0.67.170)** — previously the last untried lever. Remaining:
+      **measure live after deploy** with `scripts/cdp-click-tabs.mjs` (3–5 tab-flip passes); if the
+      #310 rate drops to 0, check this item off with the pass count. If it still flakes, stop
+      userland mitigation and watch for the framework patch. Do NOT re-try the two measured
+      failures (startTransition, and do not reintroduce router.replace).
 - [x] **v0.67.123 deploy-gate self-recovery**: the recurring `:3105` stale-gate-server squatter now
       heals itself — `deploy/test-gate.sh` reclaims the port when (and only when) the squatter verifiably
       matches its own `next start -p <PORT>`, else still fails closed. Verified live (planted squatter

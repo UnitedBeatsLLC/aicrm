@@ -255,7 +255,7 @@ export default function SettingsTabs({
   // v0.67.138 — cross-lane reconciliation (read before "fixing" this again).
   // React #310 on this surface had TWO distinct triggers (E2E-isolated with
   // scripts/cdp-probe-tab.mjs by the parallel lane, 2026-12-08):
-  //   Trigger A — tab CLICK race: setActive + router.replace() racing renders.
+  //   Trigger A — tab CLICK race: setActive + the Next router replace call racing renders.
   //   Trigger B — legacy server redirect() stubs (settings/team, chat, ...: 3/3
   //     crashes on load) — fixed at the HTTP layer in next.config.ts redirects().
   // history.replaceState CLOSES trigger A (no server re-render on tab flip; the
@@ -263,7 +263,7 @@ export default function SettingsTabs({
   // datapoint once said "worse" (2/10) — that was trigger B firing on a stub URL
   // while both lanes hammered prod concurrently; the triggers were not yet split.
   // Previously tried and DEAD: startTransition batching (v0.67.135, neutral).
-  // Do not re-add router.replace here — it reopens trigger A. Deep links intact
+  // Do not re-add the Next router replace here — it reopens trigger A. Deep links intact
   // (initial state reads tabParam); entry semantics unchanged (replace not push);
   // the sync effect below cannot loop (useSearchParams doesn't re-fire without a
   // router render).
@@ -351,39 +351,45 @@ export default function SettingsTabs({
             <InfoBadge text={current.tooltip} />
           </div>
 
-          {current.id === 'integrations' && (
-            <div className="space-y-6">
-              <IntegrationCenterClient initialData={integrationData} cyberBgData={cyberBgData} workspaceId={workspaceId} />
-              <MlsConnectionForm />
-            </div>
-          )}
+          {/* key={active}: force a clean fiber mount per tab. Residual React #310
+              mitigation after v0.67.138 closed trigger A (replaceState) and B
+              (HTTP redirects). Do not pair with the Next router replace — that reopens A.
+              This is the previously untried lever from TODO. */}
+          <div key={active} className="space-y-5">
+            {current.id === 'integrations' && (
+              <div className="space-y-6">
+                <IntegrationCenterClient initialData={integrationData} cyberBgData={cyberBgData} workspaceId={workspaceId} />
+                <MlsConnectionForm />
+              </div>
+            )}
 
-          {current.id === 'ai-models' && <AIModelsSettingsClient />}
+            {current.id === 'ai-models' && <AIModelsSettingsClient />}
 
-          {current.id === 'voice' &&
-            (voiceConfig ? (
-              <VoiceSettingsClient initialConfig={voiceConfig} />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Sign in with workspace access to configure VoiceForge TTS/STT providers.
-              </p>
-            ))}
+            {current.id === 'voice' &&
+              (voiceConfig ? (
+                <VoiceSettingsClient initialConfig={voiceConfig} />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Sign in with workspace access to configure VoiceForge TTS/STT providers.
+                </p>
+              ))}
 
-          {current.id === 'email' && <EmailSettingsClient initialConfig={resolvedEmailConfig} />}
+            {current.id === 'email' && <EmailSettingsClient initialConfig={resolvedEmailConfig} />}
 
-          {current.id === 'branding' && <BrandingSettings />}
+            {current.id === 'branding' && <BrandingSettings />}
 
-          {current.id === 'sector-pack' && <UniversalProvisioner mode="workspace" />}
+            {current.id === 'sector-pack' && <UniversalProvisioner mode="workspace" />}
 
-          {current.id === 'team' && <TeamSettings />}
+            {current.id === 'team' && <TeamSettings />}
 
-          {current.id === 'routing' && <RoutingRulesWidget />}
+            {current.id === 'routing' && <RoutingRulesWidget />}
 
-          {current.id === 'ai-memory' && <AILearningMemory />}
+            {current.id === 'ai-memory' && <AILearningMemory />}
 
-          {current.id === 'mcp' && <MCPSettingsClient />}
+            {current.id === 'mcp' && <MCPSettingsClient />}
 
-          {current.id === 'folders' && <FolderMonitoringPanel />}
+            {current.id === 'folders' && <FolderMonitoringPanel />}
+          </div>
         </div>
       </div>
     </TooltipProvider>

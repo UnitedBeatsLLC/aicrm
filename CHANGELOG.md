@@ -1,3 +1,25 @@
+## v0.67.170 (2026-12-11)
+
+### React #310 residual: settings tab panel remounts via `key={active}`
+
+TODO's last untried userland lever for the intermittent Minified React #310 on
+`/dashboard/settings` (measured 33–50% of isolated tab-flip runs) is now applied.
+
+- **`src/components/dashboard/SettingsTabs.tsx`:** the inline configuration panel
+  content is wrapped in `<div key={active}>` so each tab gets a clean fiber mount
+  instead of reconciling across panels with different hook shapes. Header and tab
+  rail stay stable. Still uses `history.replaceState` only — **never** reintroduce
+  the Next router replace on this surface (v0.67.138 do-not-retry).
+- **`tests/consolidation.test.mts`:** new pin — `key={active}` must be present,
+  `replaceState` must remain, and `router.replace(` is forbidden (comments were
+  reworded so the guard matches code, not prose). 19/19 pass.
+- `tsc --noEmit` clean. Full suite still 336 pass / 0 fail / 2 skipped.
+- **Live E2E measurement still pending deploy** — the flake is only observable in
+  a browser tab-flip exercise (`scripts/cdp-click-tabs.mjs`). Do not re-apply the
+  lever; measure after this ships, then close the TODO item with a pass count.
+- Do-not-retry list unchanged: startTransition batching (neutral), replaceState
+  regression datapoint (see TODO historical note).
+
 ## v0.67.169 (2026-12-10)
 
 ### Honest-UI: media-pipeline integration card stops fabricating Connected state
