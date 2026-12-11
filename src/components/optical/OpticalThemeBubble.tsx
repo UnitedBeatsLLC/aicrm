@@ -66,6 +66,8 @@ export function OpticalThemeBubble() {
       // Storage unavailable or blocked
     }
     setMounted(true);
+    // Mount-only hydrate: re-running on theme flips would overwrite persisted state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Persist state updates to localStorage
