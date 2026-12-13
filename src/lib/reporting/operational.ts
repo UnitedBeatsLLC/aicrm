@@ -15,10 +15,11 @@
  *    approximate at the boundary (edit a completed task and the proxy moves).
  *    Point-in-time counts (open / overdue / dueToday) do NOT use this proxy —
  *    they are exact.
- * 2. `overdue` means `dueDate < asOf` AND status is actionable (`pending` or
- *    `in_progress`). Cancelled work is never overdue. Tasks without a
- *    `dueDate` are never overdue (the schema makes the due date optional; we
- *    do not invent a default).
+ * 2. `overdue` means the due *calendar day* is before asOf's UTC day AND status
+ *    is actionable (`pending` or `in_progress`). A task due 01:00 today is
+ *    `dueToday` at noon, not overdue — the day has not rolled yet. Cancelled
+ *    work is never overdue. Tasks without a `dueDate` are never overdue (the
+ *    schema makes the due date optional; we do not invent a default).
  */
 
 export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled' | string;
@@ -48,11 +49,11 @@ export interface AgentRow {
   open: number;
   completed: number;
   cancelled: number;
-  /** Actionable and dueDate < asOf. */
+  /** Actionable and dueDate is on a UTC calendar day before asOf's. */
   overdue: number;
   /** Actionable and dueDate is on the same UTC calendar day as asOf. */
   dueToday: number;
-  /** Actionable and dueDate within (asOf, asOf + 7d]. */
+  /** Actionable and dueDate is on a UTC calendar day after today, within 7d of asOf. */
   dueThisWeek: number;
   /**
    * completed / (completed + open), or null when that denominator is 0.
@@ -249,20 +250,23 @@ export function computeOperationalReport(input: OperationalReportInput): Operati
 
       if (dueMs !== null) {
         withDueDate += 1;
-        if (dueMs < asOfMs) {
+        // Calendar-day buckets, not timestamp buckets: a task due 01:00 today
+        // is dueToday at noon (the day has not rolled). Overdue means the due
+        // day itself is behind us.
+        if (dueMs < dayStart) {
           row.overdue += 1;
           overdue += 1;
           typeRow.overdue += 1;
-          const daysPast = Math.floor((asOfMs - dueMs) / DAY_MS);
+          const daysPast = Math.floor((dayStart - dueMs) / DAY_MS);
           if (daysPast <= 2) aging.d0_2 += 1;
           else if (daysPast <= 7) aging.d3_7 += 1;
           else if (daysPast <= 14) aging.d8_14 += 1;
           else aging.d15plus += 1;
-        } else if (dueMs >= dayStart && dueMs < dayEnd) {
+        } else if (dueMs < dayEnd) {
           row.dueToday += 1;
           dueToday += 1;
           typeRow.dueToday += 1;
-        } else if (dueMs > asOfMs && dueMs <= weekEnd) {
+        } else if (dueMs <= weekEnd) {
           row.dueThisWeek += 1;
           dueThisWeek += 1;
           typeRow.dueThisWeek += 1;

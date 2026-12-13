@@ -95,6 +95,7 @@ const ListingStatusPanel = lazy(() => import('@/components/ListingStatusPanel'))
 const WorkflowBuilder = lazy(() => import('@/components/WorkflowBuilder'));
 const WorkflowManager = lazy(() => import('@/components/WorkflowManager'));
 const AutomationShareCard = lazy(() => import('@/components/AutomationShareCard'));
+const AccountabilityCard = lazy(() => import('@/components/AccountabilityCard'));
 
 // AI & Automation
 const ModelManager = lazy(() => import('@/components/ModelManager'));
@@ -188,6 +189,13 @@ const SECTIONS: Section[] = [
         description:
           'One number: how much of your completed work the campaign scheduler finished versus work you did by hand.',
         component: AutomationShareCard,
+      },
+      {
+        id: 'accountability',
+        label: 'Accountability',
+        description:
+          'Agent accountability and follow-up compliance: who is carrying work, what is overdue, and how timely follow-ups land.',
+        component: AccountabilityCard,
       },
       {
         id: 'campaigns',
