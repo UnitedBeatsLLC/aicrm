@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { triggerBackgroundEnrichment } from '@/lib/agents/enrichment';
 import { computeLeadScore, type LeadScoreResult } from '@/lib/scoring/lead-score';
+import { getSession } from '@/lib/auth/jwt';
 // sessionTenantId comes from lib/auth/tenant.ts — the canonical implementation.
 // This file previously carried a private byte-equivalent copy; two copies of a
 // tenant-resolution routine is exactly how one of them drifts and reintroduces the
@@ -24,6 +25,12 @@ export async function GET(request: NextRequest) {
         const url = new URL(request.url);
         const stageFilter = url.searchParams.get('stage');
         const tagFilter = url.searchParams.get('tag');
+        // C1 saved-view tabs: owner (mine|unassigned) + priority (Lead hot or
+        // immediate) + free-text search. `mine` needs the session's agentId —
+        // it is never inferred from a client-supplied value.
+        const ownerFilter = url.searchParams.get('owner');
+        const priorityFilter = url.searchParams.get('priority');
+        const searchFilter = url.searchParams.get('search');
 
         // Smart Filter Segment Logic
         const queryOptions: import("@prisma/client").Prisma.ContactFindManyArgs = {
@@ -64,6 +71,53 @@ export async function GET(request: NextRequest) {
             };
         }
 
+        // C1: ownership slice. `mine` resolves to the SESSION's agentId — a
+        // client-supplied agentId would be an IDOR. `unassigned` is the null book.
+        if (ownerFilter === 'mine' || ownerFilter === 'unassigned') {
+            const session = await getSession();
+            if (ownerFilter === 'mine') {
+                if (!session?.agentId) {
+                    return NextResponse.json(
+                        { error: 'owner=mine requires a session with an agent' },
+                        { status: 400 }
+                    );
+                }
+                queryOptions.where = { ...queryOptions.where, agentId: session.agentId };
+            } else {
+                queryOptions.where = { ...queryOptions.where, agentId: null };
+            }
+        }
+
+        // C1: Priority = real Lead columns (status hot OR timeline immediate).
+        // Schema-backed and exact server-side — not the C10 computed score.
+        if (priorityFilter === 'true') {
+            queryOptions.where = {
+                ...queryOptions.where,
+                leads: {
+                    some: {
+                        OR: [{ status: 'hot' }, { timeline: 'immediate' }]
+                    }
+                }
+            };
+        }
+
+        // C1: free-text substring over the columns Contact actually has.
+        // name / email / phone. `city` is NOT a Contact column (the list UI reads
+        // it from a join/enrichment that this query does not have) — do not
+        // invent a where-clause field the schema does not record.
+        if (searchFilter && searchFilter.trim() !== '') {
+            const s = searchFilter.trim();
+            queryOptions.where = {
+                ...queryOptions.where,
+                OR: [
+                    { firstName: { contains: s } },
+                    { lastName: { contains: s } },
+                    { email: { contains: s } },
+                    { phone: { contains: s } }
+                ]
+            };
+        }
+
         const contacts = await prisma.contact.findMany(queryOptions);
 
         // C10: attach the computed score/trend so the list column has one source
@@ -90,7 +144,14 @@ export async function GET(request: NextRequest) {
                       updatedAt: lead.updatedAt,
                   })
                 : null;
-            return { ...c, leadScore };
+            return {
+                ...c,
+                // `isLead` is not a schema column — the list UI has always keyed the
+                // Lead badge (and the C10 score chip) on it. Derive it from the
+                // included `leads` relation so the column actually renders.
+                isLead: lead != null,
+                leadScore,
+            };
         });
 
         return NextResponse.json({ contacts: withScores });

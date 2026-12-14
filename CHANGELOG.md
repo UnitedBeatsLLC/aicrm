@@ -8,6 +8,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.50] — 2026-12-12
+
+### C1 Saved-view tabs (contacts list)
+
+Horizontal saved-view tab row above the contacts list: **All / Company / My /
+Priority / Unassigned** plus user-saved custom views. Switching refetches
+`/api/contacts` with the view's criteria (server-side); "+ Add View" saves the
+current slice as a named `Segment`.
+
+- `src/lib/segments/criteria.ts` + 13 tests — criteria normalize/validate,
+  built-in view table, criteria→query mapping. `mine` without a session
+  `agentId` returns `null` rather than silently widening to "all".
+- `GET|POST /api/segments`, `PATCH|DELETE /api/segments/[id]` — owner-scoped to
+  the session's `agentId` (never client-supplied).
+- `GET /api/contacts` gains `owner=mine|unassigned`, `priority=true`,
+  `search=` filters. `priority` is schema-backed (Lead.status `hot` OR
+  Lead.timeline `immediate`) — not the C10 computed score. `search` covers the
+  columns Contact actually has (name/email/phone); `city` is not a Contact
+  column and is not queried.
+- `SavedViewTabs` component on the contacts list.
+
+Also: `GET /api/contacts` now derives `isLead` from the included `leads`
+relation. The list UI has always keyed the Lead badge (and the C10 score chip)
+on `isLead`, but that field does not exist on `Contact` — the badges never
+rendered. Derived, not invented.
+
 ## [0.14.49] — 2026-12-12
 
 ### C10 Lead Score + trend (contacts list column)

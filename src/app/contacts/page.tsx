@@ -11,6 +11,12 @@ import {
 } from 'lucide-react';
 import LeadScoreBadge from '@/components/LeadScoreBadge';
 import type { LeadScoreResult } from '@/lib/scoring/lead-score';
+import SavedViewTabs from '@/components/SavedViewTabs';
+import {
+  criteriaToQuery,
+  type SavedView,
+  type SegmentCriteria,
+} from '@/lib/segments/criteria';
 
 interface ContactRow {
   id: string;
@@ -29,18 +35,42 @@ interface ContactRow {
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json());
 
+/** Build the /api/contacts URL for a saved-view criteria. */
+function contactsUrl(criteria: SegmentCriteria): string {
+  const q = criteriaToQuery(criteria);
+  if (!q) return '/api/contacts';
+  const params = new URLSearchParams();
+  if (q.stage) params.set('stage', q.stage);
+  if (q.tag) params.set('tag', q.tag);
+  if (q.owner) params.set('owner', q.owner);
+  if (q.priority) params.set('priority', q.priority);
+  if (q.search) params.set('search', q.search);
+  const s = params.toString();
+  return s ? `/api/contacts?${s}` : '/api/contacts';
+}
+
 export default function ContactsPage() {
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '', phone: '' });
   const [creating, setCreating] = useState(false);
+  // C1 — active saved view. Default is the built-in "All" tab.
+  const [activeView, setActiveView] = useState<SavedView>({
+    id: 'all',
+    name: 'All',
+    criteria: {},
+    builtin: true,
+  });
 
   // API responds {contacts:[…]} (older builds sent a bare array) — normalize at
   // the fetcher so useSWR cache + mutate always hold ContactRow[]. The shape
   // mismatch crashed `data.filter` (caught by the Dec-4 demo rehearsal).
-  const { data, error, mutate } = useSWR<ContactRow[]>('/api/contacts', (url: string) =>
-    fetcher(url).then((d: unknown) => (Array.isArray(d) ? d : ((d as { contacts?: ContactRow[] })?.contacts ?? [])))
+  // The key carries the saved-view query so switching tabs refetches server-side.
+  const { data, error, mutate } = useSWR<ContactRow[]>(
+    contactsUrl(activeView.criteria),
+    (url: string) =>
+      fetcher(url).then((d: unknown) => (Array.isArray(d) ? d : ((d as { contacts?: ContactRow[] })?.contacts ?? [])))
   );
 
   const filtered = useMemo(() => {
@@ -154,6 +184,21 @@ export default function ContactsPage() {
           </div>
         </form>
       )}
+
+      {/* C1 — saved-view tabs. Switching refetches /api/contacts with the view's
+          criteria (server-side). "+ Add View" saves the current slice. */}
+      <SavedViewTabs
+        className="mb-3"
+        activeId={activeView.id}
+        currentSearch={search}
+        onSelect={(v) => {
+          setActiveView(v);
+          // A saved view carries its own search slice; surface it in the box so
+          // the user sees why the list narrowed.
+          if (v.criteria.search != null) setSearch(v.criteria.search);
+          else if (activeView.criteria.search != null) setSearch('');
+        }}
+      />
 
       <div className="relative mb-4">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />

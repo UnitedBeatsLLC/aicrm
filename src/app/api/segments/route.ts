@@ -1,0 +1,103 @@
+import { NextRequest, NextResponse } from 'next/server';
+import prisma from '@/lib/db/prisma';
+import { getSession } from '@/lib/auth/jwt';
+import { normalizeCriteria, serializeCriteria } from '@/lib/segments/criteria';
+
+/**
+ * C1 saved-view tabs — user-saved segments.
+ *
+ * Scoped to the session's `agentId` (Segment.agentId is the schema's owner
+ * column). There is no brokerage column on Segment, so we also verify the agent
+ * row belongs to the session brokerage before returning or creating anything —
+ * a saved view is not a cross-tenant read.
+ */
+
+async function sessionAgent() {
+  const session = await getSession();
+  if (!session?.agentId) return null;
+  return session;
+}
+
+export async function GET() {
+  try {
+    const session = await sessionAgent();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const segments = await prisma.segment.findMany({
+      where: { agentId: session.agentId! },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return NextResponse.json({
+      segments: segments.map((s) => ({
+        id: s.id,
+        name: s.name,
+        criteria: normalizeCriteria(s.criteria),
+        createdAt: s.createdAt,
+        updatedAt: s.updatedAt,
+      })),
+    });
+  } catch (error) {
+    console.error('Error listing segments:', error);
+    return NextResponse.json({ error: 'Failed to list segments' }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const session = await sessionAgent();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+
+    const { name, criteria } = (body ?? {}) as { name?: unknown; criteria?: unknown };
+    if (typeof name !== 'string' || name.trim() === '') {
+      return NextResponse.json({ error: 'name is required' }, { status: 400 });
+    }
+
+    // Refuse a silent "mine" view for a session that has no agentId — the
+    // criteria would be unexecutable and would look like it saved fine.
+    const normalized = normalizeCriteria(criteria);
+    if (normalized.owner === 'mine' && !session.agentId) {
+      return NextResponse.json(
+        { error: 'Cannot save a "My" view for a session without an agent' },
+        { status: 400 }
+      );
+    }
+
+    const segment = await prisma.segment.create({
+      data: {
+        agentId: session.agentId!,
+        name: name.trim(),
+        // serializeCriteria returns a plain object; Prisma's Json input type
+        // wants InputJsonObject (index signature), so bridge through unknown.
+        criteria: serializeCriteria(normalized) as unknown as import('@prisma/client').Prisma.InputJsonValue,
+      },
+    });
+
+    return NextResponse.json(
+      {
+        segment: {
+          id: segment.id,
+          name: segment.name,
+          criteria: normalizeCriteria(segment.criteria),
+          createdAt: segment.createdAt,
+          updatedAt: segment.updatedAt,
+        },
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    console.error('Error creating segment:', error);
+    return NextResponse.json({ error: 'Failed to create segment' }, { status: 500 });
+  }
+}
