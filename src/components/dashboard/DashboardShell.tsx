@@ -112,6 +112,7 @@ const CoworkDashboard = lazy(() => import('@/components/CoworkDashboard'));
 // Team & Security
 const TeamManager = lazy(() => import('@/components/TeamManager'));
 const Vault = lazy(() => import('@/components/Vault'));
+const PermissionMatrix = lazy(() => import('@/components/PermissionMatrix'));
 const AgentAuditAdapter = lazy(() => import('./adapters/AgentAuditAdapter'));
 const ApprovalQueueAdapter = lazy(() => import('./adapters/ApprovalQueueAdapter'));
 
@@ -332,6 +333,13 @@ const SECTIONS: Section[] = [
         label: 'Team',
         description: 'Brokerage members, roles and invitations.',
         component: TeamManager,
+      },
+      {
+        id: 'permissions',
+        label: 'Permissions',
+        description:
+          'Role capability matrix: what each built-in role may do across every module and action.',
+        component: PermissionMatrix,
       },
       {
         id: 'vault',

@@ -8,6 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.54] — 2026-12-12
+
+### W4 permissions / roles (v1 — matrix + enforcement)
+
+- `src/lib/auth/permissions.ts` + `permissions.test.ts` (19 tests) — capability
+  matrix (15 modules × 5 actions), built-in role defaults for
+  `agent` / `admin` / `brokerage_admin`, `can()` fail-closed decision function,
+  `mergeOverrides()` ready for a future per-tenant column. Audit is append-only:
+  no role grants create/update/delete on it.
+- `requirePermission(module, action)` in `session-guard.ts` — route guard that
+  checks `SessionPayload.role` against the matrix after the brokerage session
+  is verified. Returns 403 (not 401) on refusal.
+- `GET /api/team/roles` — returns the full matrix + effective grants per role.
+- `PermissionMatrix.tsx` — read-only capability grid, wired as a **Permissions**
+  tab in Team & Security. The grant/restrict editor needs a `rolePermissions
+  Json?` field on `Tenant` the schema does not carry — documented, not faked.
+
 ## [0.14.53] — 2026-12-12
 
 ### R6 custom report builder

@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getSession, type SessionPayload } from '@/lib/auth/jwt';
+import {
+  can,
+  type PermissionModule,
+  type PermissionAction,
+} from '@/lib/auth/permissions';
 
 /**
  * Defence-in-depth session guards for API route handlers.
@@ -111,3 +116,31 @@ export async function requireBrokerageSession(
  * Result of `requireSession()`: either a verified session, or a ready-made 401.
  * Callers discriminate with `instanceof NextResponse`.
  */
+
+/**
+ * Route guard that checks a role capability after the session is verified.
+ *
+ * W4 permissions: `can()` in `permissions.ts` decides; this wraps the decision
+ * with the brokerage-session requirement so a handler needs exactly one call.
+ *
+ * Returns the brokerage session on success, or a 403 NextResponse on refusal.
+ * 403 (not 401) — the caller IS authenticated, just not allowed. Failing with
+ * 401 would tell the client to re-authenticate, which will not help.
+ */
+export async function requirePermission(
+  module: PermissionModule,
+  action: PermissionAction,
+  respondUnauthorized: UnauthorizedResponder = restUnauthorized,
+): Promise<{ session: BrokerageSession } | NextResponse> {
+  const auth = await requireBrokerageSession(respondUnauthorized);
+  if (auth instanceof NextResponse) return auth;
+
+  if (!can(auth.session.role, module, action)) {
+    return NextResponse.json(
+      { error: `Forbidden: role '${auth.session.role}' cannot ${action} ${module}` },
+      { status: 403 },
+    );
+  }
+
+  return auth;
+}
