@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { getSession } from '@/lib/auth/jwt';
+import { requirePermission } from '@/lib/auth/session-guard';
 
 export async function GET(request: NextRequest) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requirePermission('tasks', 'read');
+  if (auth instanceof NextResponse) return auth;
+  const session = auth.session;
 
   const { searchParams } = new URL(request.url);
   const status = searchParams.get('status');
@@ -48,10 +47,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requirePermission('tasks', 'create');
+  if (auth instanceof NextResponse) return auth;
+  const session = auth.session;
 
   try {
     let body;

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { getSession } from '@/lib/auth/jwt';
+import { requirePermission } from '@/lib/auth/session-guard';
 
 // GET was missing here while every other `[id]` route (contacts, campaigns,
 // properties, secrets) exposes the full GET/PATCH/DELETE trio. A single task could be
@@ -10,10 +10,9 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requirePermission('tasks', 'read');
+  if (auth instanceof NextResponse) return auth;
+  const session = auth.session;
 
   const { id } = await params;
 
@@ -39,10 +38,9 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requirePermission('tasks', 'update');
+  if (auth instanceof NextResponse) return auth;
+  const session = auth.session;
 
   const { id } = await params;
 
@@ -94,10 +92,9 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requirePermission('tasks', 'delete');
+  if (auth instanceof NextResponse) return auth;
+  const session = auth.session;
 
   const { id } = await params;
 

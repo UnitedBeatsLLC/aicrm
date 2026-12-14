@@ -3,7 +3,7 @@ import prisma from '@/lib/db/prisma';
 import { decrypt } from '@/lib/encryption';
 import { createProviderClient, SYSTEM_PROMPTS, CompletionResponse } from '@/lib/llm/providers';
 import { rateLimit, getClientIp } from '@/lib/rate-limit';
-import { requireSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 import {
   createLocalProviderClient,
   LocalProvider,
@@ -158,7 +158,7 @@ export async function POST(request: NextRequest) {
   // real money on a paid provider. It must not rely on the middleware gate alone —
   // see `src/lib/auth/session-guard.ts` for why that gate has silently not run in
   // this app before.
-  const auth = await requireSession();
+  const auth = await requirePermission('settings', 'read');
   if (auth instanceof NextResponse) return auth;
 
   // Rate limit: 60 requests per minute per IP

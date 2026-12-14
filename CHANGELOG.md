@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.58] — 2026-12-12
+
+### Auth gap sweep — cross-tenant IDOR fix + role checks
+
+- `contacts/[id]`, `segments`, `segments/[id]`, `tasks`, `tasks/[id]` — switched
+  from `getSession` (no brokerage narrowing) to `requirePermission(module, action)`.
+  These were the cross-tenant IDOR risk: `getSession` returns an optional
+  `brokerageId`, and Prisma drops an `undefined` filter.
+- `vault` — upgraded from `requireSession` to `requirePermission('vault', ...)` per
+  handler (read/create/delete).
+- `router` — upgraded from `requireSession` to `requirePermission('settings', 'read')`.
+- `segments/[id]` now guards `session.agentId` (optional on `SessionPayload`).
+
 ## [0.14.57] — 2026-12-12
 
 ### W4 full route-enforcement sweep

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { getSession } from '@/lib/auth/jwt';
 import { normalizeCriteria, serializeCriteria } from '@/lib/segments/criteria';
+import { requirePermission } from '@/lib/auth/session-guard';
 
 /**
  * C1 saved-view tabs — user-saved segments.
@@ -20,10 +21,9 @@ async function sessionAgent() {
 
 export async function GET() {
   try {
-    const session = await sessionAgent();
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requirePermission('segments', 'read');
+    if (auth instanceof NextResponse) return auth;
+    const session = auth.session;
 
     const segments = await prisma.segment.findMany({
       where: { agentId: session.agentId! },
@@ -47,10 +47,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await sessionAgent();
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requirePermission('segments', 'create');
+    if (auth instanceof NextResponse) return auth;
+    const session = auth.session;
 
     let body: unknown;
     try {

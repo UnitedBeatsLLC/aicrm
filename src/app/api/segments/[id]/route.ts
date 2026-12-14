@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { getSession } from '@/lib/auth/jwt';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { normalizeCriteria, serializeCriteria } from '@/lib/segments/criteria';
 
 /**
@@ -21,8 +21,10 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getSession();
-    if (!session?.agentId) {
+    const auth = await requirePermission('segments', 'update');
+    if (auth instanceof NextResponse) return auth;
+    const session = auth.session;
+    if (!session.agentId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const { id } = await params;
@@ -80,8 +82,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getSession();
-    if (!session?.agentId) {
+    const auth = await requirePermission('segments', 'delete');
+    if (auth instanceof NextResponse) return auth;
+    const session = auth.session;
+    if (!session.agentId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const { id } = await params;
