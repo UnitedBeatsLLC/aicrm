@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { handleMCPRequest } from '@/lib/mcp/server';
 import { rateLimit, getClientIp } from '@/lib/rate-limit';
 
@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
     // `where: { brokerageId: undefined }` made Prisma drop the filter entirely and
     // every tool returned ALL tenants' data. The `!` suppressed the exact check that
     // would have caught it.
-    const auth = await requireBrokerageSession((message) => rpcError(-32001, message, 401));
+    const auth = await requirePermission('settings', 'read', (message) => rpcError(-32001, message, 401));
     if (auth instanceof NextResponse) return auth;
     session = { brokerageId: auth.session.brokerageId, agentId: auth.session.agentId };
   }

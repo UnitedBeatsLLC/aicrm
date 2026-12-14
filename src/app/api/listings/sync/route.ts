@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { applyListingStatusChange, syncAllListings } from '@/lib/listing-sync';
 import { getListingProvider, listConfiguredProviders } from '@/lib/listing-providers';
 import { LISTING_STATUS_META } from '@/lib/listing-status';
 
 /** Live reporting: recent status changes + current listing-status breakdown. */
 export async function GET() {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('properties', 'read');
 
   if (auth instanceof NextResponse) return auth;
 
@@ -52,7 +52,7 @@ export async function GET() {
  *   POST { syncAll: true }        → poll the configured MLS provider for every listing
  */
 export async function POST(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('properties', 'manage');
 
   if (auth instanceof NextResponse) return auth;
 

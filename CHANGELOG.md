@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.57] — 2026-12-12
+
+### W4 full route-enforcement sweep
+
+- All 21 remaining `requireBrokerageSession` API routes now use
+  `requirePermission(module, action)` with the correct capability check.
+- `team/roles` PUT switched to `requirePermission('team', 'manage')` (removed
+  inline `can()` check); GET stays open to any session (reads the matrix).
+- Permission mapping: approvals→approvals, insights→reports.read,
+  inbox/communications→inbox, properties/listings→properties, pipelines→pipeline,
+  leads→leads.update, team→team, vault/secrets→vault, workflows→workflows,
+  assistant→contacts.read, hypernexus/mcp→settings.read.
+
 ## [0.14.56] — 2026-12-12
 
 ### W4 route enforcement (proof wires)

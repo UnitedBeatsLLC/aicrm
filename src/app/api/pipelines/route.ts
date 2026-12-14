@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 
 export async function GET() {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('pipeline', 'read');
 
   if (auth instanceof NextResponse) return auth;
 
@@ -29,7 +29,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('pipeline', 'create');
 
   if (auth instanceof NextResponse) return auth;
 

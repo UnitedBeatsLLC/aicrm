@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { executeCommand } from '@/lib/hypernexus/engine';
 import { rateLimit, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('settings', 'read');
 
   if (auth instanceof NextResponse) return auth;
 

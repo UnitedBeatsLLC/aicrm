@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 import {
   nextBestAction,
   getNudges,
@@ -16,7 +16,7 @@ import {
  * POST /api/assistant?action=cma|enrich
  */
 export async function GET(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('contacts', 'read');
 
   if (auth instanceof NextResponse) return auth;
 
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('contacts', 'read');
 
   if (auth instanceof NextResponse) return auth;
 

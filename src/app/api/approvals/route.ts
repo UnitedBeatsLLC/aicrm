@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 
 /**
  * Approval queue — actions proposed by an agent that need a human decision.
@@ -24,7 +24,7 @@ const APPROVED = 'approved';
 const REJECTED = 'rejected';
 
 export async function GET() {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('approvals', 'read');
   if (auth instanceof NextResponse) return auth;
 
   const { brokerageId } = auth.session;
@@ -45,7 +45,7 @@ export async function GET() {
 }
 
 export async function PATCH(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('approvals', 'manage');
   if (auth instanceof NextResponse) return auth;
 
   const { brokerageId } = auth.session;

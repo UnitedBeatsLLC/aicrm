@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
 
 const CSV_HEADER_MAP: Record<string, string> = {
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
   // which is optional on the raw session. Prisma DROPS an undefined filter, so a
   // missing value would silently widen the query to every tenant — a cross-tenant
   // read that looks like a working feature. The guard's narrowed type prevents it.
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('contacts', 'create');
   if (auth instanceof NextResponse) return auth;
   // session is now a BrokerageSession: brokerageId is a non-optional string here.
   const { session } = auth;

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { triggerWorkflows } from '@/lib/hypernexus/workflows';
 import { isKnownChannel, type InboxChannel } from '@/lib/inbox/threads';
@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
  * Example: a lead replies "Yes" → workflow updates their stage to Hot.
  */
 export async function POST(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('inbox', 'create');
 
   if (auth instanceof NextResponse) return auth;
 

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requireBrokerageSession, requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
-import { can, resolveRoleGrants, type PermissionModule, type PermissionAction, type RoleGrants } from '@/lib/auth/permissions';
+import { resolveRoleGrants, type PermissionModule, type PermissionAction, type RoleGrants } from '@/lib/auth/permissions';
 import {
   BUILTIN_ROLE_GRANTS,
   capabilityMatrix,
@@ -69,20 +69,12 @@ export async function GET() {
  * is a 400, never a silent write of an unknown capability.
  */
 export async function PUT(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('team', 'manage');
   if (auth instanceof NextResponse) return auth;
 
   const tenantId = await sessionTenantId();
   if (!tenantId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  // Only roles with team.manage can edit the matrix.
-  if (!can(auth.session.role, 'team' as PermissionModule, 'manage' as PermissionAction)) {
-    return NextResponse.json(
-      { error: `Forbidden: role '${auth.session.role}' cannot manage team` },
-      { status: 403 }
-    );
   }
 
   let body: unknown;

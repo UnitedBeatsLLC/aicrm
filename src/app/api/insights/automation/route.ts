@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { computeAutomationShare } from '@/lib/campaigns/automation-share';
 
@@ -16,7 +16,7 @@ import { computeAutomationShare } from '@/lib/campaigns/automation-share';
  * Query: `days` (default 30, clamped 1–365) is the completion window.
  */
 export async function GET(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('reports', 'read');
   if (auth instanceof NextResponse) return auth;
 
   const tenantId = await sessionTenantId();

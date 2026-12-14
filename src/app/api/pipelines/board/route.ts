@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 
 /**
  * Returns leads organized by pipeline stage for the kanban board.
@@ -10,7 +10,7 @@ export async function GET() {
   // which is optional on the raw session. Prisma DROPS an undefined filter, so a
   // missing value would silently widen the query to every tenant — a cross-tenant
   // read that looks like a working feature. The guard's narrowed type prevents it.
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('pipeline', 'read');
   if (auth instanceof NextResponse) return auth;
   // session is now a BrokerageSession: brokerageId is a non-optional string here.
   const { session } = auth;

@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { triggerWorkflows } from '@/lib/hypernexus/workflows';
 
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('leads', 'update');
 
   if (auth instanceof NextResponse) return auth;
 

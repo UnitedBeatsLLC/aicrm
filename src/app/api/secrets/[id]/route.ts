@@ -5,7 +5,7 @@ import prisma from '@/lib/db/prisma';
 // undefined, Prisma drops an undefined filter and `where: { id, brokerageId: undefined }`
 // degrades to `where: { id }` — a cross-tenant read of another brokerage's secrets.
 // The guard's narrowed type makes that shape unrepresentable.
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { encrypt, decrypt } from '@/lib/encryption';
 
 /**
@@ -18,7 +18,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('vault', 'read');
   if (auth instanceof NextResponse) return auth;
   const { brokerageId } = auth.session;
 
@@ -60,7 +60,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('vault', 'update');
   if (auth instanceof NextResponse) return auth;
   const { brokerageId } = auth.session;
 
@@ -120,7 +120,7 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('vault', 'delete');
   if (auth instanceof NextResponse) return auth;
   const { brokerageId } = auth.session;
 

@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { triggerWorkflows, TRIGGER_EVENTS } from '@/lib/hypernexus/workflows';
 
 export async function GET() {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('workflows', 'read');
 
   if (auth instanceof NextResponse) return auth;
 
@@ -43,7 +43,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('workflows', 'manage');
 
   if (auth instanceof NextResponse) return auth;
 
@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
  * Test a workflow against a sample payload (without persisting side effects).
  */
 export async function PATCH(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('workflows', 'manage');
 
   if (auth instanceof NextResponse) return auth;
 

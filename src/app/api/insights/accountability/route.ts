@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { computeOperationalReport } from '@/lib/reporting/operational';
 
@@ -16,7 +16,7 @@ import { computeOperationalReport } from '@/lib/reporting/operational';
  * window. Point-in-time counts (open / overdue / dueToday) ignore it.
  */
 export async function GET(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('reports', 'read');
   if (auth instanceof NextResponse) return auth;
 
   const tenantId = await sessionTenantId();

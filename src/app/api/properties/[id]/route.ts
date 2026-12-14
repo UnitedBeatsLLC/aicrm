@@ -4,13 +4,13 @@ import prisma from '@/lib/db/prisma';
 // brokerageId, which is optional on the raw session. An undefined value would make
 // Prisma drop the filter and turn `where: { id, brokerageId }` into `where: { id }` —
 // a cross-tenant read. The guard's narrowed type makes that unrepresentable.
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('properties', 'read');
   if (auth instanceof NextResponse) return auth;
   const { brokerageId } = auth.session;
 
@@ -48,7 +48,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('properties', 'update');
   if (auth instanceof NextResponse) return auth;
   const { brokerageId } = auth.session;
 
@@ -89,7 +89,7 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('properties', 'delete');
   if (auth instanceof NextResponse) return auth;
   const { brokerageId } = auth.session;
 
