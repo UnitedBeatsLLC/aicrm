@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { encrypt } from '@/lib/encryption';
 
 const SECRET_CATEGORIES = [
@@ -16,7 +16,7 @@ const SECRET_CATEGORIES = [
  * List responses NEVER include decrypted values — only labels + metadata.
  */
 export async function GET(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('vault', 'read');
 
   if (auth instanceof NextResponse) return auth;
 
@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('vault', 'create');
 
   if (auth instanceof NextResponse) return auth;
 

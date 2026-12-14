@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { requireBrokerageSession } from '@/lib/auth/session-guard';
+import { requirePermission } from '@/lib/auth/session-guard';
 
 /**
  * Agent audit log — read-only, tenant-scoped.
@@ -10,13 +10,13 @@ import { requireBrokerageSession } from '@/lib/auth/session-guard';
  * deliberately exposes GET only and writes happen at the point of action (where the
  * reasoning is still in scope), not through an API someone could call after the fact.
  *
- * TENANT SCOPING: `requireBrokerageSession()` narrows `brokerageId` to a non-empty
- * string and fails closed. Every query here filters on it. See
+ * TENANT SCOPING: `requirePermission('audit', 'read')` narrows `brokerageId` to a
+ * non-empty string and fails closed. Every query here filters on it. See
  * `src/lib/auth/session-guard.ts` for why an unscoped `brokerageId` is worse than a
  * 401 — Prisma drops an `undefined` filter and the query silently returns all tenants.
  */
 export async function GET(request: NextRequest) {
-  const auth = await requireBrokerageSession();
+  const auth = await requirePermission('audit', 'read');
   if (auth instanceof NextResponse) return auth;
 
   const { brokerageId } = auth.session;

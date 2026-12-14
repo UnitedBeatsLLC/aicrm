@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.56] — 2026-12-12
+
+### W4 route enforcement (proof wires)
+
+- `POST /api/team/invite` — `requirePermission('team', 'manage')`
+- `GET /api/audit` — `requirePermission('audit', 'read')`
+- `GET /api/secrets` — `requirePermission('vault', 'read')`
+- `POST /api/secrets` — `requirePermission('vault', 'create')`
+- All four routes now enforce the W4 capability matrix (403 on deny).
+
 ## [0.14.55] — 2026-12-12
 
 ### W4 v2 — grant/restrict editor
