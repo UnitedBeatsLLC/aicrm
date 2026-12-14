@@ -97,6 +97,7 @@ const WorkflowManager = lazy(() => import('@/components/WorkflowManager'));
 const AutomationShareCard = lazy(() => import('@/components/AutomationShareCard'));
 const AccountabilityCard = lazy(() => import('@/components/AccountabilityCard'));
 const AttributionCard = lazy(() => import('@/components/AttributionCard'));
+const CustomReportBuilder = lazy(() => import('@/components/CustomReportBuilder'));
 
 // AI & Automation
 const ModelManager = lazy(() => import('@/components/ModelManager'));
@@ -204,6 +205,13 @@ const SECTIONS: Section[] = [
         description:
           'What marketing actually works: contacts grouped by source with lead-to-close conversion per bucket.',
         component: AttributionCard,
+      },
+      {
+        id: 'report-builder',
+        label: 'Report Builder',
+        description:
+          'Answer a question we didn\'t anticipate: pick a dimension, a metric, and a window; get a table.',
+        component: CustomReportBuilder,
       },
       {
         id: 'campaigns',

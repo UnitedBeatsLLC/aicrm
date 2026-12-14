@@ -8,6 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.53] — 2026-12-12
+
+### R6 custom report builder
+
+- `src/lib/reporting/custom-report.ts` + `custom-report.test.ts` (16 tests) —
+  pure compute grouping contacts by a chosen dimension (source / stage / agent /
+  leadStatus) with a chosen metric (contacts / leads / hot / won / lost /
+  winRate). Every dimension maps to a real schema column; nothing invented.
+- `GET /api/insights/custom-report` — tenant/brokerage-scoped, `dimension` +
+  `metric` + `days` query params. Agent display names resolved from
+  `AgentProfile` for the `agent` dimension.
+- `CustomReportBuilder.tsx` — dimension / metric / window dropdowns + bar chart
+  + detail table. Last-used config persisted in localStorage. Wired as a
+  **Report Builder** tab in Growth.
+
 ## [0.14.52] — 2026-12-12
 
 ### R3 source attribution reporting
