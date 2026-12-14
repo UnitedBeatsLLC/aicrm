@@ -139,28 +139,19 @@ export const BUILTIN_ROLE_GRANTS: Record<string, RoleGrants> = {
 };
 
 /**
- * Resolve a role to its grant set, applying optional per-tenant overrides.
- * Unknown role → empty grants (fail-closed, caveat 1).
+ * Resolve a role to its grant set.
+ *
+ * When `overrides` is provided (non-null), it REPLACES the built-in defaults
+ * for that role — this is what makes the editor able to both grant AND revoke.
+ * When null/undefined, the built-in defaults apply. Unknown role → empty
+ * (fail-closed, caveat 1).
  */
 export function effectivePermissions(
   role: RoleName,
   overrides?: RoleGrants | null
 ): RoleGrants {
-  const base = BUILTIN_ROLE_GRANTS[role] ?? {};
-  return mergeGrants(base, overrides ?? null);
-}
-
-/** Union merge: override actions are ADDED to the base set, never removed. */
-function mergeGrants(base: RoleGrants, overrides: RoleGrants | null): RoleGrants {
-  if (!overrides) return { ...base };
-  const out: RoleGrants = { ...base };
-  for (const [mod, actions] of Object.entries(overrides)) {
-    const key = mod as PermissionModule;
-    if (!Array.isArray(actions)) continue;
-    const existing = out[key] ?? [];
-    out[key] = [...new Set([...existing, ...actions])];
-  }
-  return out;
+  if (overrides) return { ...overrides };
+  return BUILTIN_ROLE_GRANTS[role] ?? {};
 }
 
 /**
@@ -203,4 +194,31 @@ export function capabilityMatrix(): Array<{
   return out;
 }
 
-export { mergeGrants as mergeOverrides };
+/**
+ * Extract a role's grant slice from a tenant's `rolePermissions` JSON column.
+ * The column shape is `{ [role]: RoleGrants }`. Returns null when the role has
+ * no override (so `effectivePermissions` falls back to builtins).
+ *
+ * Fail-closed: a malformed entry (non-object) yields null, never a permissive
+ * default.
+ */
+export function resolveRoleGrants(
+  rolePermissions: unknown,
+  role: RoleName
+): RoleGrants | null {
+  if (rolePermissions == null || typeof rolePermissions !== 'object') return null;
+  const slice = (rolePermissions as Record<string, unknown>)[role];
+  if (slice == null || typeof slice !== 'object' || Array.isArray(slice)) return null;
+
+  const out: RoleGrants = {};
+  for (const [mod, actions] of Object.entries(slice as Record<string, unknown>)) {
+    if (!Array.isArray(actions)) continue;
+    const valid = actions.filter((a): a is PermissionAction =>
+      typeof a === 'string' && (PERMISSION_ACTIONS as string[]).includes(a)
+    );
+    if (valid.length > 0) {
+      out[mod as PermissionModule] = valid;
+    }
+  }
+  return out;
+}

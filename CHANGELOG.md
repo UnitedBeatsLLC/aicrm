@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.55] — 2026-12-12
+
+### W4 v2 — grant/restrict editor
+
+- Schema: `rolePermissions Json?` on `Tenant` (per-tenant role override map).
+- `src/lib/auth/permissions.ts` — `resolveRoleGrants()` + replace semantics in
+  `effectivePermissions()` (overrides REPLACE builtins, so the editor can grant
+  AND revoke). 23 tests.
+- `PUT /api/team/roles` — save overrides (requires `team.manage`), validates
+  every module/action against the capability matrix before writing.
+- `PermissionMatrix.tsx` — editable checkboxes (grant/restrict per cell),
+  append-only cells stay non-interactive, dirty tracking + save/discard.
+
 ## [0.14.54] — 2026-12-12
 
 ### W4 permissions / roles (v1 — matrix + enforcement)

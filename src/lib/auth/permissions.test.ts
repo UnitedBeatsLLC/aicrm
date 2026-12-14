@@ -4,7 +4,7 @@ import {
   capabilityMatrix,
   effectivePermissions,
   grantedList,
-  mergeOverrides,
+  resolveRoleGrants,
   BUILTIN_ROLE_GRANTS,
   PERMISSION_MODULES,
   PERMISSION_ACTIONS,
@@ -22,17 +22,11 @@ describe('effectivePermissions', () => {
     expect(Object.keys(g)).toHaveLength(0);
   });
 
-  it('merges overrides by adding actions, never removing', () => {
+  it('overrides REPLACE the base set (editor can grant AND revoke)', () => {
     const g = effectivePermissions('agent', { team: ['read'] });
     expect(g.team).toEqual(['read']);
-    // agent's contacts grants survive the merge
-    expect(g.contacts).toContain('read');
-  });
-
-  it('override union does not duplicate actions', () => {
-    const g = effectivePermissions('agent', { contacts: ['read', 'delete'] });
-    expect(g.contacts).toEqual(expect.arrayContaining(['read', 'create', 'update', 'delete']));
-    expect(new Set(g.contacts).size).toBe(g.contacts!.length);
+    // agent's builtin contacts grants are GONE — replace, not merge
+    expect(g.contacts).toBeUndefined();
   });
 
   it('null overrides leave the base set untouched', () => {
@@ -85,6 +79,11 @@ describe('can', () => {
     expect(can('agent', 'team', 'read', { team: ['read'] })).toBe(true);
   });
 
+  it('overrides can revoke a capability the base role has', () => {
+    expect(can('agent', 'contacts', 'read')).toBe(true);
+    expect(can('agent', 'contacts', 'read', { contacts: [] })).toBe(false);
+  });
+
   it('unknown module/action returns false', () => {
     expect(can('brokerage_admin', 'nope' as never, 'read')).toBe(false);
     expect(can('brokerage_admin', 'contacts', 'nope' as never)).toBe(false);
@@ -111,10 +110,39 @@ describe('capabilityMatrix', () => {
   });
 });
 
-describe('mergeOverrides', () => {
-  it('is the same function effectivePermissions uses', () => {
-    const merged = mergeOverrides({ contacts: ['read'] }, { contacts: ['delete'] });
-    expect(merged.contacts).toEqual(['read', 'delete']);
+describe('resolveRoleGrants', () => {
+  it('extracts a role slice from the tenant JSON column', () => {
+    const stored = {
+      agent: { contacts: ['read', 'update'], tasks: ['read'] },
+      admin: { settings: ['manage'] },
+    };
+    expect(resolveRoleGrants(stored, 'agent')).toEqual({
+      contacts: ['read', 'update'],
+      tasks: ['read'],
+    });
+  });
+
+  it('returns null when the role has no override', () => {
+    expect(resolveRoleGrants({ admin: {} }, 'agent')).toBeNull();
+    expect(resolveRoleGrants(null, 'agent')).toBeNull();
+    expect(resolveRoleGrants(undefined, 'agent')).toBeNull();
+  });
+
+  it('filters out invalid action strings (fail-closed)', () => {
+    const stored = { agent: { contacts: ['read', 'bogus', 42, null] } };
+    expect(resolveRoleGrants(stored, 'agent')).toEqual({ contacts: ['read'] });
+  });
+
+  it('drops modules with no valid actions', () => {
+    const stored = { agent: { contacts: ['bogus'] } };
+    expect(resolveRoleGrants(stored, 'agent')).toEqual({});
+  });
+
+  it('returns null for malformed shapes (fail-closed)', () => {
+    expect(resolveRoleGrants('not-an-object', 'agent')).toBeNull();
+    expect(resolveRoleGrants([1, 2], 'agent')).toBeNull();
+    expect(resolveRoleGrants({ agent: 'not-an-object' }, 'agent')).toBeNull();
+    expect(resolveRoleGrants({ agent: [1, 2] }, 'agent')).toBeNull();
   });
 });
 
