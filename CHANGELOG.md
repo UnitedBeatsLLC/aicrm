@@ -8,6 +8,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.51] — 2026-12-12
+
+### S3 Unified inbox (v1) — threads + channel tabs
+
+Measure-first finding: there was no inbox UI at all (only `POST
+/api/communications`). v1 ships what the `Communication` schema actually
+records: per-contact threading, channel filter tabs (All / Email / SMS /
+Calls), and a message pane.
+
+- `src/lib/inbox/threads.ts` + 10 tests — group messages per contact, newest
+  thread first, per-channel counts, preview truncation. Unknown channels are
+  dropped when filtering, never guessed at.
+- `GET /api/communications?channel=&contactId=` — tenant-scoped through
+  `Contact` (Communication has no tenantId of its own), channel validated
+  against the schema values.
+- `/inbox` page: channel tabs, conversation list, message pane with
+  direction/channel/status, link through to the contact record.
+
+Honest gap vs Follow Up Boss called out in code and UI copy: `Communication`
+has **no `readAt` column**, so there is no unread dot. That needs a schema
+column, not a client-side guess. Compose/social/web chat need delivery
+credentials and channels the schema does not record.
+
+Also: `encryption.test.ts` gained `ENCRYPTION_TEST_TIMEOUT` (30s) on every
+test — same load-flake class as the `password.test.ts` fix in 0.14.49. A test
+took 6.0s under contention against vitest's 5s default.
+
 ## [0.14.50] — 2026-12-12
 
 ### C1 Saved-view tabs (contacts list)

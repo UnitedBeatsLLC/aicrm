@@ -3,6 +3,69 @@ import prisma from '@/lib/db/prisma';
 import { requireBrokerageSession } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { triggerWorkflows } from '@/lib/hypernexus/workflows';
+import { isKnownChannel, type InboxChannel } from '@/lib/inbox/threads';
+
+/**
+ * S3 Unified inbox — list communications for the session tenant.
+ *
+ * Tenant scoping goes through Contact (Communication has no tenantId of its
+ * own), same chain the rest of the API uses. `?channel=` is one of the schema
+ * channel values or `all`; anything else is rejected rather than guessed at.
+ */
+export async function GET(request: NextRequest) {
+  try {
+    const tenantId = await sessionTenantId();
+    if (!tenantId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const url = new URL(request.url);
+    const channelParam = url.searchParams.get('channel') ?? 'all';
+    const contactId = url.searchParams.get('contactId');
+
+    if (channelParam !== 'all' && !isKnownChannel(channelParam)) {
+      return NextResponse.json(
+        { error: 'channel must be one of: all, email, sms, voice' },
+        { status: 400 }
+      );
+    }
+
+    const where: import('@prisma/client').Prisma.CommunicationWhereInput = {
+      contact: { tenantId },
+    };
+    if (channelParam !== 'all') {
+      where.channel = channelParam as InboxChannel;
+    }
+    if (contactId) {
+      where.contactId = contactId;
+    }
+
+    const rows = await prisma.communication.findMany({
+      where,
+      include: { contact: { select: { id: true, firstName: true, lastName: true } } },
+      orderBy: { sentAt: 'desc' },
+      take: 500,
+    });
+
+    return NextResponse.json({
+      messages: rows.map((r) => ({
+        id: r.id,
+        contactId: r.contactId,
+        contactFirstName: r.contact.firstName,
+        contactLastName: r.contact.lastName,
+        channel: r.channel,
+        direction: r.direction,
+        subject: r.subject,
+        body: r.body,
+        status: r.status,
+        sentAt: r.sentAt,
+      })),
+    });
+  } catch (error) {
+    console.error('Error listing communications:', error);
+    return NextResponse.json({ error: 'Failed to list communications' }, { status: 500 });
+  }
+}
 
 /**
  * Record an inbound communication (e.g., a lead replied via SMS/email).
