@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.60] — 2026-12-14
+
+### R6 SavedReport model — server-side saved reports
+
+- Schema: `SavedReport` model (`id, agentId, name, config Json, createdAt, updatedAt`)
+  + `Agent.savedReports` relation. `config` holds `{ dimension, metric, days }`.
+- `GET/POST /api/reports/saved` — list + create (scoped to session's `agentId`).
+- `PATCH/DELETE /api/reports/saved/[id]` — update/delete (ownership check).
+- `CustomReportBuilder.tsx` — save/load/delete saved reports via API; localStorage
+  kept for last-used config only.
+
 ## [0.14.59] — 2026-12-12
 
 ### Auth gap sweep — campaigns/contacts/leads role checks

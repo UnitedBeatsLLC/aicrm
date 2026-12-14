@@ -192,6 +192,7 @@ model Agent {
   approvalQueues   ApprovalQueue[]
   auditLogs        AgentAuditLog[]
   segments         Segment[]
+  savedReports     SavedReport[]
 }
 
 model AgentProfile {
@@ -581,6 +582,17 @@ model Segment {
   agentId   String
   name      String
   criteria  Json?    // Filter criteria for contact segmentation
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+}
+
+model SavedReport {
+  id        String   @id @default(uuid())
+  agentId   String
+  name      String
+  config    Json     // { dimension, metric, days } — the custom-report config
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
