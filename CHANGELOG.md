@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.52] — 2026-12-12
+
+### R3 source attribution reporting
+
+- `src/lib/reporting/attribution.ts` + `attribution.test.ts` (12 tests) — pure
+  compute grouping contacts by `Contact.source` with lead-to-close conversion.
+  Unattributed contacts land in an `Unknown` bucket. `winRate` = won/(won+lost);
+  in-flight leads excluded. Source is free-text — spellings are not merged.
+- `GET /api/insights/attribution` — tenant/brokerage-scoped, `days` param
+  (default 90) bounds `Contact.createdAt`. Never takes tenant from the client.
+- `AttributionCard.tsx` — proportional bar chart + detail table with honesty
+  footnote, wired as a **Source Attribution** tab in Growth.
+
 ## [0.14.51] — 2026-12-12
 
 ### S3 Unified inbox (v1) — threads + channel tabs

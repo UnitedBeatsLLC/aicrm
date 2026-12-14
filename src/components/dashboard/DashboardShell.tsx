@@ -96,6 +96,7 @@ const WorkflowBuilder = lazy(() => import('@/components/WorkflowBuilder'));
 const WorkflowManager = lazy(() => import('@/components/WorkflowManager'));
 const AutomationShareCard = lazy(() => import('@/components/AutomationShareCard'));
 const AccountabilityCard = lazy(() => import('@/components/AccountabilityCard'));
+const AttributionCard = lazy(() => import('@/components/AttributionCard'));
 
 // AI & Automation
 const ModelManager = lazy(() => import('@/components/ModelManager'));
@@ -196,6 +197,13 @@ const SECTIONS: Section[] = [
         description:
           'Agent accountability and follow-up compliance: who is carrying work, what is overdue, and how timely follow-ups land.',
         component: AccountabilityCard,
+      },
+      {
+        id: 'attribution',
+        label: 'Source Attribution',
+        description:
+          'What marketing actually works: contacts grouped by source with lead-to-close conversion per bucket.',
+        component: AttributionCard,
       },
       {
         id: 'campaigns',
