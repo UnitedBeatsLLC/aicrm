@@ -8,6 +8,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.49] — 2026-12-12
+
+### C10 Lead Score + trend (contacts list column)
+
+BoomTown-style lead score with direction indicator and "last changed", click to
+open the scoring detail breakdown. Score is pure compute in
+`src/lib/scoring/lead-score.ts` derived from fields the product actually writes
+on `Lead` (status, timeline, preApproved, budgetMax, lastContacted, nextFollowUp).
+No invented history table — `trend` is engagement momentum ("who needs attention
+now"), and `lastChanged` is the most recent score-moving signal (Lead has no
+`scoreChangedAt`; UI copy says proxy).
+
+- `src/lib/scoring/lead-score.ts` + 15 tests (bands: hot >= 70, warm >= 40, else cold)
+- `GET /api/contacts` attaches `leadScore` per row (computed, not the legacy `Lead.score` int)
+- `LeadScoreBadge` on the contacts list (leads only) and the contact detail Lead panel
+- Fixed a pre-existing detail-page bug: API returns `leads[]`, page read `data.lead`
+  (singular) so the whole Lead panel never rendered. Fetcher now maps `leads[0]`.
+- Fixed `password.test.ts` flake: `should reject incorrect password` was the only
+  bcrypt test missing `BCRYPT_TEST_TIMEOUT` (30s) and timed out at the 5s vitest
+  default under load — exactly the failure mode the file's own comment describes.
+
+## [0.14.48] — 2026-12-12
+
+### BoomTown-style operational reporting R4/R5
+
+Agent accountability (R4) and follow-up compliance (R5). Task-only metrics —
+`Task` is the only Prisma model with `agentId`. `updatedAt` is the documented
+completion proxy (`completedAt` does not exist); point-in-time counts
+(open/overdue/dueToday) do not use it. Overdue/dueToday use calendar-day
+boundaries.
+
+- `src/lib/reporting/operational.ts` + 14 tests
+- `GET /api/insights/accountability?days=`
+- `AccountabilityCard` + Growth → Accountability tab in `DashboardShell`
+
 ## [0.14.47] — 2026-12-11
 
 ### kvCORE automation-share dashboard card

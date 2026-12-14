@@ -7,6 +7,7 @@ import {
   ArrowLeft, Phone, Mail, MapPin, Tag, Calendar, Clock,
   Pencil, Plus, MessageSquare,
 } from 'lucide-react';
+import LeadScoreBadge from '@/components/LeadScoreBadge';
 
 interface ContactDetail {
   id: string;
@@ -32,6 +33,10 @@ interface ContactDetail {
     budgetMax: number | null;
     propertyType: string | null;
     timeline: string | null;
+    preApproved: boolean;
+    lastContacted: string | null;
+    nextFollowUp: string | null;
+    updatedAt: string;
     stage?: { id: string; name: string; color: string } | null;
     pipeline?: { id: string; name: string } | null;
   } | null;
@@ -48,6 +53,15 @@ const fetcher = async (url: string) => {
   const body = await r.json().catch(() => null);
   if (!r.ok) {
     throw new Error(body?.error || `Request failed (${r.status})`);
+  }
+  // Schema relation is `leads Lead[]` (0..1 — Lead.contactId is @unique). This
+  // page's contract is the singular `lead`; without the remap the whole Lead
+  // panel silently disappeared (data.lead was always undefined).
+  if (body && typeof body === 'object') {
+    const b = body as { lead?: unknown; leads?: unknown[] };
+    if (!b.lead && Array.isArray(b.leads) && b.leads.length > 0) {
+      return { ...body, lead: b.leads[0] };
+    }
   }
   return body;
 };
@@ -374,7 +388,19 @@ export default function ContactDetailPage() {
                 </div>
                 <div>
                   <p className="text-gray-400 text-xs">Lead Score</p>
-                  <p className="text-gray-900 font-medium">{data.lead.score}</p>
+                  <div className="mt-1">
+                    <LeadScoreBadge
+                      lead={{
+                        status: data.lead.status,
+                        timeline: data.lead.timeline,
+                        preApproved: data.lead.preApproved,
+                        budgetMax: data.lead.budgetMax,
+                        lastContacted: data.lead.lastContacted,
+                        nextFollowUp: data.lead.nextFollowUp,
+                        updatedAt: data.lead.updatedAt,
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
             </div>

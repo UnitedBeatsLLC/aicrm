@@ -9,6 +9,8 @@ import useSWR from 'swr';
 import {
   Users, Plus, Search, Phone, Mail, MapPin, Tag, ArrowRight, Loader2,
 } from 'lucide-react';
+import LeadScoreBadge from '@/components/LeadScoreBadge';
+import type { LeadScoreResult } from '@/lib/scoring/lead-score';
 
 interface ContactRow {
   id: string;
@@ -21,6 +23,8 @@ interface ContactRow {
   tags: string | string[];
   isLead: boolean;
   createdAt: string;
+  /** C10 — computed by the API via lib/scoring/lead-score. */
+  leadScore?: LeadScoreResult | null;
 }
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json());
@@ -196,6 +200,9 @@ export default function ContactsPage() {
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              {c.isLead && (
+                <LeadScoreBadge leadScore={c.leadScore} />
+              )}
               {parseTags(c.tags).slice(0, 2).map((t) => (
                 <span key={t} className="text-xs bg-muted px-1.5 py-0.5 rounded flex items-center gap-0.5">
                   <Tag className="w-2.5 h-2.5" /> {t}

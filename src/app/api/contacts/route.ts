@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { triggerBackgroundEnrichment } from '@/lib/agents/enrichment';
+import { computeLeadScore, type LeadScoreResult } from '@/lib/scoring/lead-score';
 // sessionTenantId comes from lib/auth/tenant.ts — the canonical implementation.
 // This file previously carried a private byte-equivalent copy; two copies of a
 // tenant-resolution routine is exactly how one of them drifts and reintroduces the
@@ -35,7 +36,11 @@ export async function GET(request: NextRequest) {
                         tag: true
                     }
                 },
-                mlsData: true
+                mlsData: true,
+                // C10: Lead Score + trend on the contacts list. Schema relation is
+                // `leads Lead[]` (0..1 in practice — Lead.contactId is @unique).
+                // computeLeadScore only runs when a Lead row exists.
+                leads: true
             },
             orderBy: {
                 createdAt: 'desc'
@@ -61,7 +66,34 @@ export async function GET(request: NextRequest) {
 
         const contacts = await prisma.contact.findMany(queryOptions);
 
-        return NextResponse.json({ contacts });
+        // C10: attach the computed score/trend so the list column has one source
+        // of truth (the pure lib) instead of the legacy manual `Lead.score` int.
+        const withScores = contacts.map((c) => {
+            const leads = (c as { leads?: Array<{
+                status: string;
+                timeline: string | null;
+                preApproved: boolean;
+                budgetMax: number | null;
+                lastContacted: Date | null;
+                nextFollowUp: Date | null;
+                updatedAt: Date;
+            }> }).leads;
+            const lead = leads && leads.length > 0 ? leads[0] : null;
+            const leadScore: LeadScoreResult | null = lead
+                ? computeLeadScore({
+                      status: lead.status,
+                      timeline: lead.timeline,
+                      preApproved: lead.preApproved,
+                      budgetMax: lead.budgetMax,
+                      lastContacted: lead.lastContacted,
+                      nextFollowUp: lead.nextFollowUp,
+                      updatedAt: lead.updatedAt,
+                  })
+                : null;
+            return { ...c, leadScore };
+        });
+
+        return NextResponse.json({ contacts: withScores });
     } catch (error) {
         console.error('Error fetching contacts:', error);
         return NextResponse.json({ error: 'Failed to fetch contacts' }, { status: 500 });

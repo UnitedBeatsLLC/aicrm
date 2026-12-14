@@ -45,7 +45,7 @@ describe('password hashing', () => {
     const hash = await hashPassword('correct-password');
     const isValid = await verifyPassword('wrong-password', hash);
     expect(isValid).toBe(false);
-  });
+  }, BCRYPT_TEST_TIMEOUT);
 
   it('should produce different hashes for the same password', async () => {
     const password = 'same-password';
