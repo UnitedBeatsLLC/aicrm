@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { getSession } from '@/lib/auth/jwt';
 import { sessionTenantId } from '@/lib/auth/tenant';
+import { requirePermission } from '@/lib/auth/session-guard';
 
 /**
  * GET /api/leads — tenant-scoped lead list (id + contact summary).
@@ -11,10 +11,9 @@ import { sessionTenantId } from '@/lib/auth/tenant';
  * chain as /api/contacts. Lead has no tenantId column — it hangs off Contact.
  */
 export async function GET() {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requirePermission('leads', 'read');
+  if (auth instanceof NextResponse) return auth;
+  const session = auth.session;
 
   const tenantId = await sessionTenantId();
   if (!tenantId) {

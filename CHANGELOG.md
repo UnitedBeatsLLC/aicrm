@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.59] — 2026-12-12
+
+### Auth gap sweep — campaigns/contacts/leads role checks
+
+- `campaigns/*` (list, detail, enroll, executions) — `requirePermission('campaigns', ...)`.
+- `contacts` GET/POST — `requirePermission('contacts', read/create)` on top of
+  `sessionTenantId()`.
+- `contacts/export` — `requirePermission('contacts', 'read')`.
+- `leads` — `requirePermission('leads', 'read')`.
+- `hypernexus/workflows/[id]` — `requirePermission('workflows', 'manage')`.
+
 ## [0.14.58] — 2026-12-12
 
 ### Auth gap sweep — cross-tenant IDOR fix + role checks

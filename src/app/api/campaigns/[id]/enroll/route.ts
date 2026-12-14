@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { getSession } from '@/lib/auth/jwt';
 import { sessionTenantId } from '@/lib/auth/tenant';
+import { requirePermission } from '@/lib/auth/session-guard';
 
 /**
  * POST /api/campaigns/[id]/enroll — enqueue a lead onto a campaign.
@@ -20,10 +20,9 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requirePermission('campaigns', 'manage');
+  if (auth instanceof NextResponse) return auth;
+  const session = auth.session;
 
   const { id } = await params;
   const tenantId = await sessionTenantId();

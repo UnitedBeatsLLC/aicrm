@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { getSession } from '@/lib/auth/jwt';
 import { sessionTenantId } from '@/lib/auth/tenant';
+import { requirePermission } from '@/lib/auth/session-guard';
 
 function escapeCSV(value: string | null | undefined): string {
   if (value === null || value === undefined) return '';
@@ -14,10 +14,9 @@ function escapeCSV(value: string | null | undefined): string {
 }
 
 export async function GET() {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requirePermission('contacts', 'read');
+  if (auth instanceof NextResponse) return auth;
+  const session = auth.session;
 
   try {
     // Tenant scoping resolves session -> brokerage -> tenant. (The export

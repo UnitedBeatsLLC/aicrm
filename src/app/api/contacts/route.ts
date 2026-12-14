@@ -7,6 +7,7 @@ import { getSession } from '@/lib/auth/jwt';
 // This file previously carried a private byte-equivalent copy; two copies of a
 // tenant-resolution routine is exactly how one of them drifts and reintroduces the
 // cross-tenant read this helper exists to prevent.
+import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
 
 // Tenant scoping comes from the authenticated session (resolved through the
@@ -18,6 +19,8 @@ import { sessionTenantId } from '@/lib/auth/tenant';
 
 export async function GET(request: NextRequest) {
     try {
+        const auth = await requirePermission('contacts', 'read');
+        if (auth instanceof NextResponse) return auth;
         const tenantId = await sessionTenantId();
         if (!tenantId) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -163,6 +166,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
     try {
+        const auth = await requirePermission('contacts', 'create');
+        if (auth instanceof NextResponse) return auth;
         let body;
     try {
       body = await request.json();

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { getSession } from '@/lib/auth/jwt';
 import { sessionTenantId } from '@/lib/auth/tenant';
+import { requirePermission } from '@/lib/auth/session-guard';
 
 // Tenant resolution lives in src/lib/auth/tenant.ts now. This file used to carry its
 // own `tenantFor()` copy of that logic which returned '' on failure — which would
@@ -12,10 +12,9 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requirePermission('campaigns', 'read');
+  if (auth instanceof NextResponse) return auth;
+  const session = auth.session;
 
   const { id } = await params;
 
@@ -51,10 +50,9 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requirePermission('campaigns', 'update');
+  if (auth instanceof NextResponse) return auth;
+  const session = auth.session;
 
   const { id } = await params;
 
@@ -113,10 +111,9 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requirePermission('campaigns', 'delete');
+  if (auth instanceof NextResponse) return auth;
+  const session = auth.session;
 
   const { id } = await params;
 
