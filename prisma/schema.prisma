@@ -148,6 +148,7 @@ model Brokerage {
   pipelines         Pipeline[]
   properties        Property[]
   listingStatusLogs ListingStatusLog[]
+  offers            Offer[]
   secrets           Secret[]
   approvalQueues    ApprovalQueue[]
   agentAuditLogs    AgentAuditLog[]
@@ -233,6 +234,7 @@ model Contact {
   mlsData      MlsData?
   leads          Lead[]
   properties     Property[]
+  offers         Offer[]
   tasks          Task[] @relation("TaskContact")
   activities     Activity[]
   communications Communication[]
@@ -357,6 +359,7 @@ model Property {
   contact      Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
   images       PropertyImage[]
   statusLogs   ListingStatusLog[]
+  offers       Offer[]
 }
 
 model ListingStatusLog {
@@ -388,6 +391,29 @@ model PropertyImage {
   createdAt  DateTime @default(now())
 
   property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+}
+
+// L3 — negotiation record: an offer against a property, with counter + status tracking.
+model Offer {
+  id            String    @id @default(uuid())
+  brokerageId   String
+  propertyId    String
+  contactId     String?
+  amount        Float
+  terms         String? // contingencies / financing / notes
+  status        String    @default("pending") // pending | countered | accepted | rejected | withdrawn
+  counterAmount Float?
+  counterTerms  String?
+  offeredAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  brokerage Brokerage @relation(fields: [brokerageId], references: [id], onDelete: Cascade)
+  property  Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  contact   Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  @@index([propertyId])
+  @@index([brokerageId])
 }
 
 model Task {
