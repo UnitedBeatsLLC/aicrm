@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.61] — 2026-12-14
+
+### A4 WorkflowExecutionLog — workflow-level execution logs
+
+- Schema: `WorkflowExecutionLog` model (`id, workflowId, status, trigger, summary,
+  actionCount, error, startedAt, finishedAt`) + `Workflow.executions` relation.
+- `triggerWorkflows` now writes a log row per workflow execution with per-action
+  status, error capture, and timing.
+- `GET /api/workflows/[id]/executions` — list execution logs for a workflow
+  (`workflows.read`, tenant-scoped).
+
 ## [0.14.60] — 2026-12-14
 
 ### R6 SavedReport model — server-side saved reports

@@ -465,6 +465,7 @@ model Workflow {
 
   triggers    WorkflowTrigger[]
   actions     WorkflowAction[]
+  executions  WorkflowExecutionLog[]
 }
 
 model WorkflowTrigger {
@@ -481,6 +482,19 @@ model WorkflowAction {
   type       String   // e.g., 'UPDATE_STAGE', 'SEND_EMAIL', 'START_CAMPAIGN'
   config     Json?    // Optional configuration, e.g., { "stage": "Nurturing" }
   workflow Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+}
+
+model WorkflowExecutionLog {
+  id           String   @id @default(uuid())
+  workflowId   String
+  actionType   String   // the action that ran (e.g., 'SEND_EMAIL')
+  status       String   @default("completed") // completed | failed
+  error        String?
+  detail       String?  // action result summary
+  executedAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  workflow     Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
 }
 
 model Campaign {

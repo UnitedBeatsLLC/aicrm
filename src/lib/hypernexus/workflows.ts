@@ -333,12 +333,31 @@ export async function triggerWorkflows(
 
     const actionResults: string[] = [];
     for (const action of actions) {
+      let status = 'completed';
+      let detail: string | undefined;
+      let error: string | undefined;
       try {
-        actionResults.push(await executeAction(action, payload));
+        detail = await executeAction(action, payload);
+        actionResults.push(detail);
       } catch (err) {
-        actionResults.push(
-          `error: ${err instanceof Error ? err.message : 'unknown'}`
-        );
+        status = 'failed';
+        error = err instanceof Error ? err.message : 'unknown';
+        detail = `error: ${error}`;
+        actionResults.push(detail);
+      }
+      // Persist execution log (best-effort — never block the workflow on logging).
+      try {
+        await prisma.workflowExecutionLog.create({
+          data: {
+            workflowId: workflow.id,
+            actionType: action.type,
+            status,
+            error: error ?? null,
+            detail: detail ?? null,
+          },
+        });
+      } catch {
+        // logging failure must not break the workflow
       }
     }
 
