@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.64] — 2026-12-15
+
+### L5 Calculators — mortgage, affordability, ROI
+
+- `src/lib/calculators/mortgage.ts` — pure compute: monthly P&I from principal, rate, term.
+- `src/lib/calculators/affordability.ts` — pure compute: max home price from income/debts/down
+  using 28/36 DTI rule. Reports which constraint bound the result.
+- `src/lib/calculators/roi.ts` — pure compute: cash-on-cash return from purchase/down/reno/rent.
+- `src/lib/calculators/calculators.test.ts` — 12 unit tests covering all three calculators.
+- `src/components/CalculatorCards.tsx` — interactive UI with live-updating results.
+
 ## [0.14.63] — 2026-12-15
 
 ### C6 Role & status in the Name cell
