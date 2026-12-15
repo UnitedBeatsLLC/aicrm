@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## 0.14.68 — 2026-12-15 14:34 UTC
+
+- **M3 social planner** — composer (own content + channel select + optional schedule time), per-post Schedule/Unschedule/Mark Published controls, and a schedule calendar grouped by date. New `PATCH /api/social/posts/[id]` (schedule/edit/status, tenant-scoped via socialAccount). `POST /api/social/posts` accepts direct `content` + `scheduledAt`. Fixed SocialStudio rendering `post.account` where the API returns `socialAccount`.
+
 ## 0.14.67 — 2026-12-15 13:40 UTC
 
 - **L1 listing detail view** — `/properties/[id]` page: price, key facts, photos, description, MLS metadata, listing agent, status history timeline. List rows now link to the detail view. `GET /api/properties/[id]` includes `statusLogs`.

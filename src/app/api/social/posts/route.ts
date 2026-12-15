@@ -15,10 +15,13 @@ export async function POST(req: Request) {
     } catch {
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { tenantId: requestedTenant, topic, platforms } = parsed;
+    const { tenantId: requestedTenant, topic, platforms, content, scheduledAt } = parsed;
 
-    if (!topic || !platforms || platforms.length === 0) {
-      return NextResponse.json({ error: "topic and platforms are required" }, { status: 400 });
+    if (!platforms || platforms.length === 0) {
+      return NextResponse.json({ error: "platforms are required" }, { status: 400 });
+    }
+    if (!topic && !content) {
+      return NextResponse.json({ error: "topic or content is required" }, { status: 400 });
     }
 
     // SECURITY: this used to generate + file posts against any tenantId supplied in
@@ -32,8 +35,26 @@ export async function POST(req: Request) {
     }
     const tenantId = auth.tenantId;
 
-    // Call the Agentic Content Creator loop
-    const content = await generateAgenticContent(topic);
+    // Direct compose path: caller supplied the content. Optional scheduledAt
+    // files the post as SCHEDULED instead of DRAFT.
+    let postContent: string;
+    if (content) {
+      if (typeof content !== "string" || !content.trim()) {
+        return NextResponse.json({ error: "content must be a non-empty string" }, { status: 400 });
+      }
+      postContent = content.trim();
+    } else {
+      // Call the Agentic Content Creator loop
+      postContent = await generateAgenticContent(topic);
+    }
+
+    let scheduledWhen: Date | null = null;
+    if (scheduledAt) {
+      scheduledWhen = new Date(scheduledAt);
+      if (Number.isNaN(scheduledWhen.getTime())) {
+        return NextResponse.json({ error: "Invalid scheduledAt" }, { status: 400 });
+      }
+    }
 
     const posts = [];
     for (const platform of platforms) {
@@ -43,12 +64,13 @@ export async function POST(req: Request) {
       });
 
       if (account) {
-        // Create the post draft
+        // Create the post draft (or scheduled post)
         const post = await prisma.socialPost.create({
           data: {
             socialAccountId: account.id,
-            content: content,
-            status: "DRAFT",
+            content: postContent,
+            scheduledAt: scheduledWhen,
+            status: scheduledWhen ? "SCHEDULED" : "DRAFT",
           },
         });
         posts.push(post);
