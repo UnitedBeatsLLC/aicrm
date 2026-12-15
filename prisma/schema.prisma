@@ -189,6 +189,7 @@ model Agent {
   ledTeam          Team?           @relation("TeamLead")
   managedContacts Contact[] @relation("AgentManagedContacts")
   tasks            Task[]
+  reminderRules    ReminderRule[]
   listedProperties Property[]
   socialAccounts   SocialAccount[]
   approvalQueues   ApprovalQueue[]
@@ -653,6 +654,23 @@ model TriggerLink {
   tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
+}
+
+// A6 — reminder rules: per-agent follow-up thresholds by contact stage.
+// A contact "misses" a rule when nextFollowUp is overdue, or lastContacted is
+// older than `days`, or the contact was never contacted.
+model ReminderRule {
+  id        String   @id @default(uuid())
+  agentId   String
+  name      String
+  stage     String? // Contact.stage filter (null = any stage)
+  days      Int      @default(3) // stale-contact threshold in days
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
 }
 
 model ApprovalQueue {

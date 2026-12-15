@@ -1,0 +1,172 @@
+'use client';
+// A6 — Reminder rules: per-stage follow-up thresholds with missed counts.
+// A contact "misses" a rule when its follow-up is overdue, its last contact is
+// older than the rule's day threshold, or it was never contacted.
+
+import React, { useState } from 'react';
+import useSWR from 'swr';
+import { Bell, Plus, Trash2, Loader2 } from 'lucide-react';
+
+interface ReminderRule {
+  id: string;
+  name: string;
+  stage: string | null;
+  days: number;
+  missedCount: number;
+  missedContactIds: string[];
+  createdAt: string;
+}
+
+const fetcher = (url: string) => fetch(url).then((r) => r.json());
+
+const STAGE_OPTIONS = ['Hot', 'New Lead', 'Nurturing', 'Closed'];
+
+export default function ReminderRulesCard() {
+  const { data, error, mutate } = useSWR<{ rules: ReminderRule[] }>('/api/reminders', fetcher);
+  const [name, setName] = useState('');
+  const [stage, setStage] = useState('');
+  const [days, setDays] = useState('3');
+  const [creating, setCreating] = useState(false);
+
+  const rules = data?.rules ?? [];
+  const totalMissed = rules.reduce((sum, r) => sum + r.missedCount, 0);
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setCreating(true);
+    try {
+      const res = await fetch('/api/reminders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          stage: stage || null,
+          days: Number(days) || 3,
+        }),
+      });
+      if (res.ok) {
+        setName('');
+        setStage('');
+        setDays('3');
+        mutate();
+      } else {
+        alert('Failed to create rule.');
+      }
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    if (!confirm('Delete this reminder rule?')) return;
+    const res = await fetch(`/api/reminders/${id}`, { method: 'DELETE' });
+    if (res.ok) mutate();
+    else alert('Failed to delete rule.');
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-lg font-semibold flex items-center gap-2">
+            <Bell className="w-5 h-5" /> Reminder Rules
+          </h3>
+          <p className="text-sm text-muted-foreground mt-1">
+            Follow-up thresholds per stage. Missed = overdue follow-up, stale contact, or never contacted.
+          </p>
+        </div>
+        <div className="text-right">
+          <div className="text-2xl font-semibold">{totalMissed}</div>
+          <div className="text-xs text-muted-foreground">missed reminders</div>
+        </div>
+      </div>
+
+      <form onSubmit={handleCreate} className="rounded-lg border p-4 space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label className="block text-sm">
+            <span className="text-muted-foreground">Rule name</span>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Hot lead follow-up"
+              required
+              className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-muted-foreground">Stage (blank = any)</span>
+            <select
+              value={stage}
+              onChange={(e) => setStage(e.target.value)}
+              className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+            >
+              <option value="">Any stage</option>
+              {STAGE_OPTIONS.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm">
+            <span className="text-muted-foreground">Stale after (days)</span>
+            <input
+              type="number"
+              min="1"
+              value={days}
+              onChange={(e) => setDays(e.target.value)}
+              className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+            />
+          </label>
+        </div>
+        <button
+          type="submit"
+          disabled={creating || !name.trim()}
+          className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+        >
+          <Plus className="w-4 h-4" /> {creating ? 'Adding…' : 'Add Rule'}
+        </button>
+      </form>
+
+      {error ? (
+        <p className="text-sm text-muted-foreground">Failed to load reminder rules.</p>
+      ) : !data ? (
+        <div className="flex items-center justify-center py-8 text-muted-foreground">
+          <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading rules…
+        </div>
+      ) : rules.length === 0 ? (
+        <p className="text-sm text-muted-foreground py-4">
+          No reminder rules yet. Add one to start surfacing missed follow-ups.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {rules.map((r) => (
+            <div key={r.id} className="flex items-center gap-4 rounded-lg border p-4">
+              <div className="flex-1 min-w-0">
+                <div className="font-medium">{r.name}</div>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  {r.stage ? `Stage: ${r.stage}` : 'Any stage'} · stale after {r.days} day{r.days === 1 ? '' : 's'}
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <div
+                  className="text-lg font-semibold"
+                  style={{ color: r.missedCount > 0 ? '#d97706' : '#059669' }}
+                >
+                  {r.missedCount}
+                </div>
+                <div className="text-xs text-muted-foreground">missed</div>
+              </div>
+              <button
+                onClick={() => handleDelete(r.id)}
+                className="p-2 text-muted-foreground hover:text-destructive"
+                title="Delete rule"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

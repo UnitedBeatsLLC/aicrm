@@ -100,6 +100,7 @@ const AttributionCard = lazy(() => import('@/components/AttributionCard'));
 const CustomReportBuilder = lazy(() => import('@/components/CustomReportBuilder'));
 const CalculatorCards = lazy(() => import('@/components/CalculatorCards'));
 const TriggerLinksCard = lazy(() => import('@/components/TriggerLinksCard'));
+const ReminderRulesCard = lazy(() => import('@/components/ReminderRulesCard'));
 
 // AI & Automation
 const ModelManager = lazy(() => import('@/components/ModelManager'));
@@ -179,6 +180,13 @@ const SECTIONS: Section[] = [
         description:
           'Follow-ups and to-dos tied to contacts and deals — what needs doing today, and what is overdue.',
         component: TaskManager,
+      },
+      {
+        id: 'reminders',
+        label: 'Reminder Rules',
+        description:
+          'Follow-up thresholds per stage with missed-reminder counts — overdue follow-ups, stale contacts, never contacted.',
+        component: ReminderRulesCard,
       },
     ],
   },

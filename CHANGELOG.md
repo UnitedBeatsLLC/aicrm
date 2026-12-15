@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## 0.14.70 — 2026-12-15 19:37 UTC
+
+- **A6 reminder rules** — per-stage follow-up thresholds with missed-reminder counts: `ReminderRule` Prisma model (name, stage filter, days threshold) via `prisma db push`; pure compute `src/lib/reminders/rules.ts` + 11 tests (missed = overdue nextFollowUp, stale lastContacted beyond threshold, or never contacted); API `GET/POST /api/reminders` + `PATCH/DELETE /api/reminders/[id]` (tasks.* permissions, agent-scoped); `ReminderRulesCard` mounted in DashboardShell CRM section. Segment-scoped rules deferred (v1 scope = stage + days).
+
 ## 0.14.69 — 2026-12-15 15:59 UTC
 
 - **L3 offers** — negotiation records against properties: `Offer` Prisma model (amount, terms, status pending/countered/accepted/rejected/withdrawn, counter fields) via `prisma db push`. API `GET/POST /api/offers` + `PATCH/DELETE /api/offers/[id]` (properties.{read,create,update,delete}, brokerage-scoped). `/offers` page: list with status filter, create form, inline detail with counter + status tracking.
