@@ -149,6 +149,7 @@ model Brokerage {
   properties        Property[]
   listingStatusLogs ListingStatusLog[]
   offers            Offer[]
+  transactions      Transaction[]
   secrets           Secret[]
   approvalQueues    ApprovalQueue[]
   agentAuditLogs    AgentAuditLog[]
@@ -214,6 +215,7 @@ model AgentProfile {
 
   brokerage   Brokerage @relation(fields: [brokerageId], references: [id], onDelete: Cascade)
   contacts    Contact[] // Contacts assigned to this specific agent
+  transactions          Transaction[]
 }
 
 model Contact {
@@ -238,6 +240,7 @@ model Contact {
   leads          Lead[]
   properties     Property[]
   offers         Offer[]
+  transactions   Transaction[]
   tasks          Task[] @relation("TaskContact")
   activities     Activity[]
   communications Communication[]
@@ -363,6 +366,7 @@ model Property {
   images       PropertyImage[]
   statusLogs   ListingStatusLog[]
   offers       Offer[]
+  transactions Transaction[]
 }
 
 model ListingStatusLog {
@@ -414,9 +418,55 @@ model Offer {
   brokerage Brokerage @relation(fields: [brokerageId], references: [id], onDelete: Cascade)
   property  Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   contact   Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  transactions Transaction[]
 
   @@index([propertyId])
   @@index([brokerageId])
+}
+
+// L4 — transactions: the deal from contract to close, with a milestone checklist
+// (earnest money, inspection, appraisal, financing, title, walkthrough, closing).
+model Transaction {
+  id                String    @id @default(uuid())
+  brokerageId       String
+  agentId           String?
+  propertyId        String?
+  contactId         String?
+  offerId           String?
+  status            String    @default("under_contract") // under_contract | closed | canceled
+  salePrice         Float?
+  contractDate      DateTime?
+  closeDate         DateTime?
+  commissionPercent Float?
+  commissionAmount  Float?
+  notes             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  brokerage  Brokerage              @relation(fields: [brokerageId], references: [id], onDelete: Cascade)
+  agent      AgentProfile?          @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  property   Property?              @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  contact    Contact?               @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  offer      Offer?                 @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  milestones TransactionMilestone[]
+
+  @@index([brokerageId])
+  @@index([agentId])
+  @@index([propertyId])
+}
+
+model TransactionMilestone {
+  id            String    @id @default(uuid())
+  transactionId String
+  label         String
+  order         Int       @default(0)
+  dueDate       DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId])
 }
 
 model Task {

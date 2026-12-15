@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## 0.14.72 (2026-12-15)
+
+- **L4 Transactions (contract-to-close):** `Transaction` + `TransactionMilestone` models (brokerage-scoped, optional agent/property/contact/offer links; milestone checklist with dueDate + completedAt). API `GET/POST /api/transactions` + `PATCH/DELETE /api/transactions/[id]` + `POST /api/transactions/[id]/milestones` + `PATCH/DELETE .../milestones/[milestoneId]`. Permission `leads.{read,create,update,delete}` (agents lack delete). UI `TransactionsCard` mounted in DashboardShell `crm` section (tab `transactions`). Documents/compliance uploads deferred (no file-storage surface yet).
+
 ## 0.14.71 — 2026-12-15 21:13 UTC
 
 - **M6 direct mail** — letter/postcard templates + send queue: `MailTemplate` and `MailSend` Prisma models via `prisma db push`; API `GET/POST /api/mail/templates` + `PATCH/DELETE /api/mail/templates/[id]` + `GET/POST /api/mail/sends` + `PATCH /api/mail/sends/[id]` (campaigns.* permissions, agent-scoped); `DirectMailCard` mounted in DashboardShell Growth section after Campaigns. Queue records intent and status (queued/sent/failed/canceled); actual postage is gated on an external print/mail provider (BLOCKED-ON-ROBERT).

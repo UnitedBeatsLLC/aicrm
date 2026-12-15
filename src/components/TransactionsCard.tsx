@@ -1,0 +1,307 @@
+'use client';
+// L4 — Transactions: contract-to-close deals with milestone checklists.
+// Permission: leads.{read,create,update,delete} (delete = admin only).
+
+import { useCallback, useState } from 'react';
+import useSWR from 'swr';
+
+const fetcher = (url: string) => fetch(url).then((r) => r.json());
+
+const STATUS_COLOR: Record<string, string> = {
+  under_contract: '#d97706',
+  closed: '#059669',
+  canceled: '#64748b',
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  under_contract: 'Under Contract',
+  closed: 'Closed',
+  canceled: 'Canceled',
+};
+
+type Milestone = {
+  id: string;
+  label: string;
+  order: number;
+  dueDate: string | null;
+  completedAt: string | null;
+};
+
+type Transaction = {
+  id: string;
+  status: string;
+  salePrice: number | null;
+  contractDate: string | null;
+  closeDate: string | null;
+  commissionPercent: number | null;
+  commissionAmount: number | null;
+  notes: string | null;
+  property: { id: string; address: string; city: string; state: string } | null;
+  contact: { id: string; firstName: string; lastName: string } | null;
+  offer: { id: string; amount: number; status: string } | null;
+  milestones: Milestone[];
+};
+
+function fmtMoney(n: number | null) {
+  if (n === null || n === undefined) return '—';
+  return `$${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+}
+
+function fmtDate(s: string | null) {
+  if (!s) return '—';
+  return new Date(s).toLocaleDateString();
+}
+
+export default function TransactionsCard() {
+  const { data, mutate } = useSWR('/api/transactions?limit=50', fetcher);
+  const transactions: Transaction[] = data?.transactions ?? [];
+
+  const [propertyId, setPropertyId] = useState('');
+  const [salePrice, setSalePrice] = useState('');
+  const [contractDate, setContractDate] = useState('');
+  const [closeDate, setCloseDate] = useState('');
+  const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [newMilestone, setNewMilestone] = useState<Record<string, string>>({});
+
+  const createTransaction = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/transactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          propertyId: propertyId.trim() || null,
+          salePrice: salePrice ? Number(salePrice) : null,
+          contractDate: contractDate || null,
+          closeDate: closeDate || null,
+          notes: notes.trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to create transaction');
+      setPropertyId('');
+      setSalePrice('');
+      setContractDate('');
+      setCloseDate('');
+      setNotes('');
+      await mutate();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to create transaction');
+    } finally {
+      setBusy(false);
+    }
+  }, [propertyId, salePrice, contractDate, closeDate, notes, mutate]);
+
+  const updateStatus = useCallback(
+    async (id: string, status: string) => {
+      await fetch(`/api/transactions/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      await mutate();
+    },
+    [mutate]
+  );
+
+  const toggleMilestone = useCallback(
+    async (txId: string, m: Milestone) => {
+      await fetch(`/api/transactions/${txId}/milestones/${m.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ completed: !m.completedAt }),
+      });
+      await mutate();
+    },
+    [mutate]
+  );
+
+  const addMilestone = useCallback(
+    async (txId: string) => {
+      const label = (newMilestone[txId] || '').trim();
+      if (!label) return;
+      await fetch(`/api/transactions/${txId}/milestones`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label }),
+      });
+      setNewMilestone((s) => ({ ...s, [txId]: '' }));
+      await mutate();
+    },
+    [newMilestone, mutate]
+  );
+
+  return (
+    <div>
+      <p style={{ fontSize: 13, color: '#64748b', marginTop: 0 }}>
+        Deal from contract to close: track dates, commission, and a milestone checklist per transaction.
+      </p>
+
+      {error && (
+        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>
+          {error}
+        </div>
+      )}
+
+      <fieldset style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, marginBottom: 16 }}>
+        <legend style={{ fontSize: 12, fontWeight: 600, color: '#475569', padding: '0 6px' }}>Open a transaction</legend>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
+          <label style={{ fontSize: 12, color: '#475569' }}>
+            Property ID (optional)
+            <input value={propertyId} onChange={(e) => setPropertyId(e.target.value)} placeholder="property id" style={inputStyle} />
+          </label>
+          <label style={{ fontSize: 12, color: '#475569' }}>
+            Sale price
+            <input value={salePrice} onChange={(e) => setSalePrice(e.target.value)} placeholder="e.g. 425000" type="number" style={inputStyle} />
+          </label>
+          <label style={{ fontSize: 12, color: '#475569' }}>
+            Contract date
+            <input value={contractDate} onChange={(e) => setContractDate(e.target.value)} type="date" style={inputStyle} />
+          </label>
+          <label style={{ fontSize: 12, color: '#475569' }}>
+            Target close
+            <input value={closeDate} onChange={(e) => setCloseDate(e.target.value)} type="date" style={inputStyle} />
+          </label>
+        </div>
+        <label style={{ fontSize: 12, color: '#475569', display: 'block', marginTop: 8 }}>
+          Notes
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="commission terms, contingencies, etc." style={inputStyle} />
+        </label>
+        <button onClick={createTransaction} disabled={busy} style={primaryBtn}>
+          {busy ? 'Opening…' : 'Open transaction'}
+        </button>
+      </fieldset>
+
+      {transactions.length === 0 ? (
+        <p style={{ color: '#94a3b8', fontSize: 13 }}>No transactions yet.</p>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {transactions.map((tx) => {
+            const done = tx.milestones.filter((m) => m.completedAt).length;
+            const total = tx.milestones.length;
+            const isOpen = expanded === tx.id;
+            return (
+              <div key={tx.id} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, background: '#fff' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: 14 }}>
+                        {tx.property ? `${tx.property.address}, ${tx.property.city}` : 'Unlinked deal'}
+                      </strong>
+                      <span style={{ fontSize: 11, color: '#fff', background: STATUS_COLOR[tx.status] || '#64748b', borderRadius: 999, padding: '2px 8px' }}>
+                        {STATUS_LABEL[tx.status] || tx.status}
+                      </span>
+                      {total > 0 && (
+                        <span style={{ fontSize: 11, color: '#475569' }}>
+                          checklist {done}/{total}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#64748b', marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                      <span>Sale {fmtMoney(tx.salePrice)}</span>
+                      <span>Contract {fmtDate(tx.contractDate)}</span>
+                      <span>Close {fmtDate(tx.closeDate)}</span>
+                      {tx.commissionPercent !== null && <span>Comm {tx.commissionPercent}%</span>}
+                      {tx.commissionAmount !== null && <span>{fmtMoney(tx.commissionAmount)}</span>}
+                    </div>
+                    {tx.contact && (
+                      <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                        {tx.contact.firstName} {tx.contact.lastName}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                    {tx.status === 'under_contract' && (
+                      <>
+                        <button onClick={() => updateStatus(tx.id, 'closed')} style={smallBtn}>Close</button>
+                        <button onClick={() => updateStatus(tx.id, 'canceled')} style={smallBtn}>Cancel</button>
+                      </>
+                    )}
+                    {tx.status !== 'under_contract' && (
+                      <button onClick={() => updateStatus(tx.id, 'under_contract')} style={smallBtn}>Reopen</button>
+                    )}
+                    <button onClick={() => setExpanded(isOpen ? null : tx.id)} style={smallBtn}>
+                      {isOpen ? 'Hide' : 'Checklist'}
+                    </button>
+                  </div>
+                </div>
+
+                {isOpen && (
+                  <div style={{ marginTop: 10, borderTop: '1px solid #f1f5f9', paddingTop: 10 }}>
+                    {tx.milestones.length === 0 ? (
+                      <p style={{ fontSize: 12, color: '#94a3b8', margin: '0 0 8px' }}>No milestones yet.</p>
+                    ) : (
+                      <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 8px' }}>
+                        {tx.milestones.map((m) => (
+                          <li key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0', fontSize: 13 }}>
+                            <input
+                              type="checkbox"
+                              checked={!!m.completedAt}
+                              onChange={() => toggleMilestone(tx.id, m)}
+                              style={{ width: 16, height: 16, cursor: 'pointer' }}
+                            />
+                            <span style={{ textDecoration: m.completedAt ? 'line-through' : 'none', color: m.completedAt ? '#94a3b8' : '#0f172a', flex: 1 }}>
+                              {m.label}
+                            </span>
+                            <span style={{ fontSize: 11, color: '#64748b' }}>{fmtDate(m.dueDate)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <input
+                        value={newMilestone[tx.id] || ''}
+                        onChange={(e) => setNewMilestone((s) => ({ ...s, [tx.id]: e.target.value }))}
+                        onKeyDown={(e) => e.key === 'Enter' && addMilestone(tx.id)}
+                        placeholder="Add milestone (e.g. Home inspection)"
+                        style={{ ...inputStyle, flex: 1, margin: 0 }}
+                      />
+                      <button onClick={() => addMilestone(tx.id)} style={smallBtn}>Add</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const inputStyle: React.CSSProperties = {
+  display: 'block',
+  width: '100%',
+  boxSizing: 'border-box',
+  marginTop: 4,
+  padding: '6px 8px',
+  border: '1px solid #cbd5e1',
+  borderRadius: 6,
+  fontSize: 13,
+};
+
+const primaryBtn: React.CSSProperties = {
+  marginTop: 10,
+  padding: '8px 16px',
+  background: '#2563eb',
+  color: '#fff',
+  border: 'none',
+  borderRadius: 6,
+  fontSize: 13,
+  fontWeight: 600,
+  cursor: 'pointer',
+};
+
+const smallBtn: React.CSSProperties = {
+  padding: '4px 10px',
+  background: '#f1f5f9',
+  color: '#334155',
+  border: '1px solid #cbd5e1',
+  borderRadius: 6,
+  fontSize: 12,
+  cursor: 'pointer',
+};

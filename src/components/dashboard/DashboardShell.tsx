@@ -101,6 +101,7 @@ const CustomReportBuilder = lazy(() => import('@/components/CustomReportBuilder'
 const CalculatorCards = lazy(() => import('@/components/CalculatorCards'));
 const TriggerLinksCard = lazy(() => import('@/components/TriggerLinksCard'));
 const ReminderRulesCard = lazy(() => import('@/components/ReminderRulesCard'));
+const TransactionsCard = lazy(() => import('@/components/TransactionsCard'));
 const DirectMailCard = lazy(() => import('@/components/DirectMailCard'));
 
 // AI & Automation
@@ -188,6 +189,13 @@ const SECTIONS: Section[] = [
         description:
           'Follow-up thresholds per stage with missed-reminder counts — overdue follow-ups, stale contacts, never contacted.',
         component: ReminderRulesCard,
+      },
+      {
+        id: 'transactions',
+        label: 'Transactions',
+        description:
+          'Deal from contract to close — milestone checklists, dates, sale price, and commission tracking.',
+        component: TransactionsCard,
       },
     ],
   },
