@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/db/prisma";
 import { tenantForRequest, tenantErrorStatus } from "@/lib/auth/tenant";
+import { requirePermission } from "@/lib/auth/session-guard";
 
 export async function POST(req: Request) {
   try {
+    const guard = await requirePermission("campaigns", "manage");
+    if (guard instanceof NextResponse) return guard;
+
     let parsed;
     try {
       parsed = await req.json();
@@ -50,6 +54,9 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   try {
+    const guard = await requirePermission("campaigns", "read");
+    if (guard instanceof NextResponse) return guard;
+
     const { searchParams } = new URL(req.url);
     // SECURITY: was `searchParams.get("tenantId")` (cross-tenant read of connected
     // social accounts). Session-derived now.

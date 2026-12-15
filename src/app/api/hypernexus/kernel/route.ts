@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth/jwt';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { hypernexusHealth, HYPERNEXUS_URL } from '@/lib/hypernexus/client';
 
 /**
@@ -7,10 +7,8 @@ import { hypernexusHealth, HYPERNEXUS_URL } from '@/lib/hypernexus/client';
  * GET /api/hypernexus/kernel
  */
 export async function GET() {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = await requirePermission('settings', 'read');
+  if (guard instanceof NextResponse) return guard;
 
   const health = await hypernexusHealth();
   return NextResponse.json({

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth/jwt';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { hypernexusMemoryAdd, hypernexusMemorySearch } from '@/lib/hypernexus/client';
 
 /**
@@ -8,10 +8,8 @@ import { hypernexusMemoryAdd, hypernexusMemorySearch } from '@/lib/hypernexus/cl
  * POST /api/hypernexus/kernel/memory          → add
  */
 export async function GET(request: NextRequest) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = await requirePermission('settings', 'read');
+  if (guard instanceof NextResponse) return guard;
 
   const query = new URL(request.url).searchParams.get('query');
   if (!query) {
@@ -23,10 +21,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = await requirePermission('settings', 'read');
+  if (guard instanceof NextResponse) return guard;
 
   let body;
     try {

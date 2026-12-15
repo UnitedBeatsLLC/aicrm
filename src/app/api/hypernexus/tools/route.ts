@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth/jwt';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { searchTools, callTool, listCatalog } from '@/lib/hypernexus/tools';
 
 /**
@@ -9,10 +9,8 @@ import { searchTools, callTool, listCatalog } from '@/lib/hypernexus/tools';
  * POST /api/hypernexus/tools          → call a tool
  */
 export async function GET(request: NextRequest) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = await requirePermission('settings', 'read');
+  if (guard instanceof NextResponse) return guard;
 
   const url = new URL(request.url);
   if (url.searchParams.get('catalog') === '1') {
@@ -30,10 +28,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = await requirePermission('settings', 'read');
+  if (guard instanceof NextResponse) return guard;
 
   let body;
     try {

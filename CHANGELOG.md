@@ -8,6 +8,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.62] — 2026-12-15
+
+### Auth gap sweep PART 3 — role checks on workflows/funnels/social/hypernexus/AI
+
+- `workflows`, `funnels` — `requirePermission` (workflows.{read,create}) before
+  `tenantForRequest` (adds role check on top of existing tenant scoping).
+- `social/posts`, `social/oauth` — `requirePermission` (campaigns.{read,create,manage})
+  before `tenantForRequest`.
+- `social`, `social/connect` — replaced `getSession` with `requirePermission`
+  (campaigns.{read,delete}); added explicit `agentId` guard (prevents Prisma
+  `undefined` filter leak).
+- `hypernexus/kernel`, `kernel/chat`, `kernel/memory`, `swarm`, `tools` —
+  `requirePermission` (settings.read) replacing `getSession`.
+- `ai/engines` — `requirePermission` (settings.read) replacing `getSession`.
+- `help` and `auth/me` intentionally left as `getSession` (any authenticated user).
+- All remaining non-public API routes now have `requirePermission` or a documented
+  intentional open-read. Intentionally public: `auth/*`, `health`, `webhooks/*`,
+  `social/callback/*`.
+
 ## [0.14.61] — 2026-12-14
 
 ### A4 WorkflowExecutionLog — workflow-level execution logs

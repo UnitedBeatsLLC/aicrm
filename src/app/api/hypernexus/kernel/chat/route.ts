@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth/jwt';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { hypernexusChat } from '@/lib/hypernexus/client';
 
 /**
@@ -7,10 +7,8 @@ import { hypernexusChat } from '@/lib/hypernexus/client';
  * POST /api/hypernexus/kernel/chat
  */
 export async function POST(request: NextRequest) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = await requirePermission('settings', 'read');
+  if (guard instanceof NextResponse) return guard;
 
   let body;
     try {

@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth/jwt';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { buildAuthUrl, OAUTH_PROVIDERS } from '@/lib/social/oauth';
 
 export async function GET(request: NextRequest) {
-  const session = await getSession();
-  if (!session) {
+  const guard = await requirePermission('campaigns', 'read');
+  if (guard instanceof NextResponse) return guard;
+  const session = guard.session;
+  if (!session.agentId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

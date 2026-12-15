@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth/jwt';
+import { requirePermission } from '@/lib/auth/session-guard';
 import {
   swarmStart,
   swarmDebate,
@@ -13,20 +13,16 @@ import {
  * POST /api/hypernexus/swarm?action=start|debate|consensus
  */
 export async function GET() {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = await requirePermission('settings', 'read');
+  if (guard instanceof NextResponse) return guard;
 
   const res = await swarmMissions();
   return NextResponse.json(res.data, { status: res.ok ? 200 : 502 });
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = await requirePermission('settings', 'read');
+  if (guard instanceof NextResponse) return guard;
 
   const action = new URL(request.url).searchParams.get('action') || 'start';
   const body = await request.json().catch(() => ({}));

@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { getSession } from '@/lib/auth/jwt';
+import { requirePermission } from '@/lib/auth/session-guard';
 
 export async function GET() {
-  const session = await getSession();
-  if (!session) {
+  const guard = await requirePermission('campaigns', 'read');
+  if (guard instanceof NextResponse) return guard;
+  const session = guard.session;
+  if (!session.agentId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -32,8 +34,10 @@ export async function GET() {
 }
 
 export async function DELETE(request: Request) {
-  const session = await getSession();
-  if (!session) {
+  const guard = await requirePermission('campaigns', 'delete');
+  if (guard instanceof NextResponse) return guard;
+  const session = guard.session;
+  if (!session.agentId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
