@@ -219,6 +219,7 @@ model Contact {
   lastName     String?
   email        String?
   phone        String?
+  role         String? // buyer | seller | renter | investor (C6)
   stage        String   @default("New Lead") // e.g. New Lead, Hot, Nurturing, Closed
   source       String?
   enrichedData Json?    // Stores data from the background web-scrubber

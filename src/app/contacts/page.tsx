@@ -28,9 +28,30 @@ interface ContactRow {
   state: string | null;
   tags: string | string[];
   isLead: boolean;
+  /** C6 — contact role: buyer | seller | renter | investor. */
+  role?: string | null;
+  /** C6 — pipeline stage used for the status dot. */
+  stage?: string;
   createdAt: string;
   /** C10 — computed by the API via lib/scoring/lead-score. */
   leadScore?: LeadScoreResult | null;
+}
+
+/** C6 — role chip colors. */
+const ROLE_CHIP_COLOR: Record<string, string> = {
+  buyer: 'bg-emerald-500/10 text-emerald-600',
+  seller: 'bg-violet-500/10 text-violet-600',
+  renter: 'bg-amber-500/10 text-amber-600',
+  investor: 'bg-sky-500/10 text-sky-600',
+};
+
+/** C6 — status dot color from pipeline stage. */
+function statusDotColor(stage: string): string {
+  const s = stage.toLowerCase();
+  if (s.includes('hot') || s.includes('closed')) return '#22c55e'; // green
+  if (s.includes('nurtur')) return '#f59e0b'; // amber
+  if (s.includes('new')) return '#3b82f6'; // blue
+  return '#94a3b8'; // slate
 }
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json());
@@ -234,8 +255,20 @@ export default function ContactsPage() {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-medium">{c.firstName} {c.lastName}</span>
+                {c.role && (
+                  <span className={`text-xs px-1.5 py-0.5 rounded ${ROLE_CHIP_COLOR[c.role] ?? 'bg-muted text-muted-foreground'}`}>
+                    {c.role.charAt(0).toUpperCase() + c.role.slice(1)}
+                  </span>
+                )}
                 {c.isLead && (
                   <span className="text-xs bg-blue-500/10 text-blue-500 px-1.5 py-0.5 rounded">Lead</span>
+                )}
+                {c.stage && (
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    title={c.stage}
+                    style={{ backgroundColor: statusDotColor(c.stage) }}
+                  />
                 )}
               </div>
               <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">

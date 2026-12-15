@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.63] — 2026-12-15
+
+### C6 Role & status in the Name cell
+
+- Schema: added `role String?` to `Contact` (buyer | seller | renter | investor).
+- `ContactRow` interface gained `role` and `stage` fields.
+- Contacts list name cell now renders a color-coded role chip and a status dot
+  (green=hot/closed, amber=nurturing, blue=new, slate=other) with hover title.
+
 ## [0.14.62] — 2026-12-15
 
 ### Auth gap sweep PART 3 — role checks on workflows/funnels/social/hypernexus/AI
