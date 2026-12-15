@@ -99,6 +99,7 @@ const AccountabilityCard = lazy(() => import('@/components/AccountabilityCard'))
 const AttributionCard = lazy(() => import('@/components/AttributionCard'));
 const CustomReportBuilder = lazy(() => import('@/components/CustomReportBuilder'));
 const CalculatorCards = lazy(() => import('@/components/CalculatorCards'));
+const TriggerLinksCard = lazy(() => import('@/components/TriggerLinksCard'));
 
 // AI & Automation
 const ModelManager = lazy(() => import('@/components/ModelManager'));
@@ -221,6 +222,13 @@ const SECTIONS: Section[] = [
         description:
           'Mortgage, affordability, and rental ROI calculators — interactive tools for buyer and investor conversations.',
         component: CalculatorCards,
+      },
+      {
+        id: 'trigger-links',
+        label: 'Trigger Links',
+        description:
+          'Trackable links for campaigns: create links, see click counts, copy tracking URLs.',
+        component: TriggerLinksCard,
       },
       {
         id: 'campaigns',
