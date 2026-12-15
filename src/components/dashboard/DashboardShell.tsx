@@ -98,6 +98,7 @@ const AutomationShareCard = lazy(() => import('@/components/AutomationShareCard'
 const AccountabilityCard = lazy(() => import('@/components/AccountabilityCard'));
 const AttributionCard = lazy(() => import('@/components/AttributionCard'));
 const CustomReportBuilder = lazy(() => import('@/components/CustomReportBuilder'));
+const CalculatorCards = lazy(() => import('@/components/CalculatorCards'));
 
 // AI & Automation
 const ModelManager = lazy(() => import('@/components/ModelManager'));
@@ -213,6 +214,13 @@ const SECTIONS: Section[] = [
         description:
           'Answer a question we didn\'t anticipate: pick a dimension, a metric, and a window; get a table.',
         component: CustomReportBuilder,
+      },
+      {
+        id: 'calculators',
+        label: 'Calculators',
+        description:
+          'Mortgage, affordability, and rental ROI calculators — interactive tools for buyer and investor conversations.',
+        component: CalculatorCards,
       },
       {
         id: 'campaigns',
