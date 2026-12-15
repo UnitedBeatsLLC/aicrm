@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## 0.14.67 — 2026-12-15 13:40 UTC
+
+- **L1 listing detail view** — `/properties/[id]` page: price, key facts, photos, description, MLS metadata, listing agent, status history timeline. List rows now link to the detail view. `GET /api/properties/[id]` includes `statusLogs`.
+
 ## [0.14.66] — 2026-12-15
 
 ### L1 Listings — inventory list view

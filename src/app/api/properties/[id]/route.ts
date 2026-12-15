@@ -27,6 +27,7 @@ export async function GET(
           },
         },
         images: { orderBy: { order: 'asc' } },
+        statusLogs: { orderBy: { createdAt: 'desc' }, take: 25 },
       },
     });
 
