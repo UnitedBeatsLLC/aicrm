@@ -190,6 +190,8 @@ model Agent {
   managedContacts Contact[] @relation("AgentManagedContacts")
   tasks            Task[]
   reminderRules    ReminderRule[]
+  mailTemplates    MailTemplate[]
+  mailSends        MailSend[]
   listedProperties Property[]
   socialAccounts   SocialAccount[]
   approvalQueues   ApprovalQueue[]
@@ -671,6 +673,45 @@ model ReminderRule {
   agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
 
   @@index([agentId])
+}
+
+// M6 — direct mail: letter/postcard templates + a send queue.
+// The queue records intent and delivery status; actual postage/printing is
+// gated on an external provider (BLOCKED-ON-ROBERT) and not executed here.
+model MailTemplate {
+  id        String   @id @default(uuid())
+  agentId   String
+  name      String
+  kind      String   @default("letter") // letter | postcard
+  subject   String? // envelope label / postcard headline
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  agent Agent      @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  sends MailSend[]
+
+  @@index([agentId])
+}
+
+model MailSend {
+  id              String    @id @default(uuid())
+  agentId         String
+  templateId      String
+  recipientName   String
+  recipientAddress String // mailing address as typed — Contact has no address column
+  segmentLabel    String? // intended audience note (e.g. "Hot leads")
+  status          String    @default("queued") // queued | sent | failed | canceled
+  queuedAt        DateTime  @default(now())
+  sentAt          DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  agent    Agent        @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  template MailTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+  @@index([templateId])
 }
 
 model ApprovalQueue {

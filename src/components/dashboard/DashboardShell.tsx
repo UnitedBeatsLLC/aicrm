@@ -101,6 +101,7 @@ const CustomReportBuilder = lazy(() => import('@/components/CustomReportBuilder'
 const CalculatorCards = lazy(() => import('@/components/CalculatorCards'));
 const TriggerLinksCard = lazy(() => import('@/components/TriggerLinksCard'));
 const ReminderRulesCard = lazy(() => import('@/components/ReminderRulesCard'));
+const DirectMailCard = lazy(() => import('@/components/DirectMailCard'));
 
 // AI & Automation
 const ModelManager = lazy(() => import('@/components/ModelManager'));
@@ -244,6 +245,13 @@ const SECTIONS: Section[] = [
         description:
           'Create and track outreach campaigns across channels, with per-campaign results.',
         component: CampaignManager,
+      },
+      {
+        id: 'direct-mail',
+        label: 'Direct Mail',
+        description:
+          'Letter and postcard templates plus a send queue — offline touch, tracked like any other channel.',
+        component: DirectMailCard,
       },
       {
         id: 'funnels',

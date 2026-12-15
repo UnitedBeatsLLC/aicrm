@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## 0.14.71 — 2026-12-15 21:13 UTC
+
+- **M6 direct mail** — letter/postcard templates + send queue: `MailTemplate` and `MailSend` Prisma models via `prisma db push`; API `GET/POST /api/mail/templates` + `PATCH/DELETE /api/mail/templates/[id]` + `GET/POST /api/mail/sends` + `PATCH /api/mail/sends/[id]` (campaigns.* permissions, agent-scoped); `DirectMailCard` mounted in DashboardShell Growth section after Campaigns. Queue records intent and status (queued/sent/failed/canceled); actual postage is gated on an external print/mail provider (BLOCKED-ON-ROBERT).
+
 ## 0.14.70 — 2026-12-15 19:37 UTC
 
 - **A6 reminder rules** — per-stage follow-up thresholds with missed-reminder counts: `ReminderRule` Prisma model (name, stage filter, days threshold) via `prisma db push`; pure compute `src/lib/reminders/rules.ts` + 11 tests (missed = overdue nextFollowUp, stale lastContacted beyond threshold, or never contacted); API `GET/POST /api/reminders` + `PATCH/DELETE /api/reminders/[id]` (tasks.* permissions, agent-scoped); `ReminderRulesCard` mounted in DashboardShell CRM section. Segment-scoped rules deferred (v1 scope = stage + days).
