@@ -127,6 +127,7 @@ model Tenant {
   brokerages Brokerage[]
   contacts   Contact[]
   tags       Tag[]
+  triggerLinks TriggerLink[]
 }
 
 model Brokerage {
@@ -612,6 +613,20 @@ model SavedReport {
   updatedAt DateTime @updatedAt
 
   agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+}
+
+model TriggerLink {
+  id         String   @id @default(uuid())
+  tenantId   String
+  label      String
+  url        String
+  clickCount Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
 }
 
 model ApprovalQueue {

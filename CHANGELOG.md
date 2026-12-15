@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## [0.14.65] — 2026-12-15
+
+### M5 Trigger links — trackable links with click counts
+
+- Schema: `TriggerLink` model (id, tenantId, label, url, clickCount, createdAt) + `Tenant.triggerLinks` relation.
+- `GET/POST /api/links` — list + create (campaigns.{read,create}).
+- `GET /api/links/[id]/redirect` — public click-tracking redirect (increments clickCount, 302s to target).
+- `src/components/TriggerLinksCard.tsx` — link list with click counts, create form, copy tracking URL.
+
 ## [0.14.64] — 2026-12-15
 
 ### L5 Calculators — mortgage, affordability, ROI
