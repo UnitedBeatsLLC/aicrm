@@ -133,13 +133,21 @@ export default function PropertyDetailPage() {
             {p.city}, {p.state} {p.zip}
           </p>
         </div>
-        <span
-          className="shrink-0 rounded-full px-3 py-1 text-xs font-medium border"
-          style={{ color: meta.color, borderColor: meta.color }}
-          title={p.mlsStatus ? `MLS status: ${p.mlsStatus}` : undefined}
-        >
-          {meta.label}
-        </span>
+        <div className="flex flex-col items-end gap-2 shrink-0">
+          <span
+            className="rounded-full px-3 py-1 text-xs font-medium border"
+            style={{ color: meta.color, borderColor: meta.color }}
+            title={p.mlsStatus ? `MLS status: ${p.mlsStatus}` : undefined}
+          >
+            {meta.label}
+          </span>
+          <Link
+            href="/offers"
+            className="text-xs text-primary underline underline-offset-2 hover:text-primary/80"
+          >
+            View offers
+          </Link>
+        </div>
       </div>
 
       {/* Price */}
