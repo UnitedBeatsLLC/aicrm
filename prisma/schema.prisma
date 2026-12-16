@@ -118,6 +118,10 @@ model Tenant {
   id        String   @id @default(uuid())
   name      String
   domain    String?  @unique
+  /// W2 white-label branding. All optional — null means "use the platform default".
+  appName     String? // display name shown in the shell chrome
+  logoUrl     String? // http(s) URL of the tenant's logo
+  primaryColor String? // hex `#rrggbb` accent used by the shell
   /// W4 per-tenant role permission overrides. Shape: `{ [role]: { [module]: actions[] } }`.
   /// Merged onto `BUILTIN_ROLE_GRANTS` by `effectivePermissions()`. Null = use built-ins only.
   rolePermissions Json?

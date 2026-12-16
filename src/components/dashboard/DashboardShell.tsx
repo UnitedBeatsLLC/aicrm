@@ -1,6 +1,9 @@
 'use client';
 
 import { Suspense, lazy, useState, type ComponentType, type LazyExoticComponent } from 'react';
+// Shell chrome is not lazy: the brand bar must paint with the page, not pop in
+// after a chunk load. Its branding values still stream in via SWR.
+import BrandChrome from '@/components/BrandChrome';
 
 /**
  * Unified dashboard shell.
@@ -120,6 +123,7 @@ const TeamManager = lazy(() => import('@/components/TeamManager'));
 const Vault = lazy(() => import('@/components/Vault'));
 const PermissionMatrix = lazy(() => import('@/components/PermissionMatrix'));
 const DomainSettingsCard = lazy(() => import('@/components/DomainSettingsCard'));
+const BrandingSettingsCard = lazy(() => import('@/components/BrandingSettingsCard'));
 const AgentAuditAdapter = lazy(() => import('./adapters/AgentAuditAdapter'));
 const ApprovalQueueAdapter = lazy(() => import('./adapters/ApprovalQueueAdapter'));
 
@@ -398,6 +402,13 @@ const SECTIONS: Section[] = [
         component: DomainSettingsCard,
       },
       {
+        id: 'branding',
+        label: 'Branding',
+        description:
+          'Logo, palette, and app name swapped per tenant — the white-labelled shell chrome.',
+        component: BrandingSettingsCard,
+      },
+      {
         id: 'vault',
         label: 'Vault',
         description:
@@ -476,6 +487,8 @@ export default function DashboardShell({ tenantId }: { tenantId: string }) {
 
   return (
     <div className="space-y-6">
+      {/* W2 white-label chrome — logo, app name, accent swapped per tenant. */}
+      <BrandChrome />
       {/* Section grouping header — keeps the IA self-explaining. */}
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold text-gray-900">Dashboard</h1>

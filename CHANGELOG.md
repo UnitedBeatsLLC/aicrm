@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## 0.14.75 (2026-12-15)
+
+- **W2 Branded app shell:** `Tenant.appName` / `Tenant.logoUrl` / `Tenant.primaryColor` (all optional — null = platform default). API `GET/PATCH /api/settings/branding` (`settings.{read,update}`, admin-only; appName ≤80 chars, logoUrl must be http(s), primaryColor must be `#rrggbb`; empty string clears). `BrandChrome` shell bar (logo or initials avatar + app name + accent) renders above DashboardShell and swaps per tenant. `BrandingSettingsCard` mounted in the `team` section (tab `branding`, after `domain`) with a live preview. Mobile/desktop *install* shell (PWA manifest, splash) deferred — this covers the in-app white-labelled chrome the row's Primary UI names.
+
 ## 0.14.74 (2026-12-15)
 
 - **W1 Custom domain:** domain settings panel on the existing `Tenant.domain` (unique) column — no schema change. API `GET/PATCH /api/settings/domain` (`settings.{read,update}`, admin-only; hostname normalization + validation; P2002 → 409 friendly conflict). UI `DomainSettingsCard` mounted in DashboardShell `team` section (tab `domain`, after `permissions`): status chip, set/clear domain, and the CNAME record to publish. Actual DNS + edge routing / certificate provisioning is ops-side (BLOCKED-ON-ROBERT class) — this panel records the mapping intent and shows the record, it does not provision DNS.
