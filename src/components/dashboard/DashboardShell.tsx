@@ -102,6 +102,7 @@ const CalculatorCards = lazy(() => import('@/components/CalculatorCards'));
 const TriggerLinksCard = lazy(() => import('@/components/TriggerLinksCard'));
 const ReminderRulesCard = lazy(() => import('@/components/ReminderRulesCard'));
 const TransactionsCard = lazy(() => import('@/components/TransactionsCard'));
+const DocumentsCard = lazy(() => import('@/components/DocumentsCard'));
 const DirectMailCard = lazy(() => import('@/components/DirectMailCard'));
 
 // AI & Automation
@@ -196,6 +197,13 @@ const SECTIONS: Section[] = [
         description:
           'Deal from contract to close — milestone checklists, dates, sale price, and commission tracking.',
         component: TransactionsCard,
+      },
+      {
+        id: 'documents',
+        label: 'Documents',
+        description:
+          'Contract paperwork — upload files and track e-sign status (draft, sent, signed, declined).',
+        component: DocumentsCard,
       },
     ],
   },

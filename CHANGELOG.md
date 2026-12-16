@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## 0.14.73 (2026-12-15)
+
+- **L6 Documents/contracts:** `Document` model (brokerage-scoped, optional agent/contact/property/transaction links; `kind` contract|disclosure|addendum|other; `status` draft|sent|signed|declined|expired with sentAt/signedAt stamping; local file attach via `fileKey` under `uploads/`). API `GET/POST /api/documents` + `PATCH/DELETE /api/documents/[id]` + `POST /api/documents/[id]/upload` + `GET /api/documents/[id]/file` (path-traversal-guarded stream). Permission `leads.{read,create,update,delete}` (agents lack delete). UI `DocumentsCard` mounted in DashboardShell `crm` section (tab `documents`). Real e-sign delivery (DocuSign etc.) is provider-credential-gated — status transitions are human-in-the-loop acknowledgements until a provider integration exists.
+
 ## 0.14.72 (2026-12-15)
 
 - **L4 Transactions (contract-to-close):** `Transaction` + `TransactionMilestone` models (brokerage-scoped, optional agent/property/contact/offer links; milestone checklist with dueDate + completedAt). API `GET/POST /api/transactions` + `PATCH/DELETE /api/transactions/[id]` + `POST /api/transactions/[id]/milestones` + `PATCH/DELETE .../milestones/[milestoneId]`. Permission `leads.{read,create,update,delete}` (agents lack delete). UI `TransactionsCard` mounted in DashboardShell `crm` section (tab `transactions`). Documents/compliance uploads deferred (no file-storage surface yet).

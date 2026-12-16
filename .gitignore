@@ -66,3 +66,5 @@ next-env.d.ts
 .agents/
 .windsurf/
 skills-lock.json
+# Local document uploads (L6) — user data, not project state
+uploads/

@@ -150,6 +150,7 @@ model Brokerage {
   listingStatusLogs ListingStatusLog[]
   offers            Offer[]
   transactions      Transaction[]
+  documents         Document[]
   secrets           Secret[]
   approvalQueues    ApprovalQueue[]
   agentAuditLogs    AgentAuditLog[]
@@ -216,6 +217,7 @@ model AgentProfile {
   brokerage   Brokerage @relation(fields: [brokerageId], references: [id], onDelete: Cascade)
   contacts    Contact[] // Contacts assigned to this specific agent
   transactions          Transaction[]
+  documents             Document[]
 }
 
 model Contact {
@@ -241,6 +243,7 @@ model Contact {
   properties     Property[]
   offers         Offer[]
   transactions   Transaction[]
+  documents      Document[]
   tasks          Task[] @relation("TaskContact")
   activities     Activity[]
   communications Communication[]
@@ -367,6 +370,7 @@ model Property {
   statusLogs   ListingStatusLog[]
   offers       Offer[]
   transactions Transaction[]
+  documents    Document[]
 }
 
 model ListingStatusLog {
@@ -449,6 +453,7 @@ model Transaction {
   contact    Contact?               @relation(fields: [contactId], references: [id], onDelete: SetNull)
   offer      Offer?                 @relation(fields: [offerId], references: [id], onDelete: SetNull)
   milestones TransactionMilestone[]
+  documents  Document[]
 
   @@index([brokerageId])
   @@index([agentId])
@@ -466,6 +471,42 @@ model TransactionMilestone {
 
   transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
 
+  @@index([transactionId])
+}
+
+// L6 — documents/contracts: paperwork list + e-sign status tracking.
+// File bytes are stored locally under uploads/ (dev-scale); real e-sign
+// delivery (DocuSign etc.) is provider-credential-gated and not executed here.
+model Document {
+  id            String    @id @default(uuid())
+  brokerageId   String
+  agentId       String?
+  contactId     String?
+  propertyId    String?
+  transactionId String?
+  name          String
+  kind          String    @default("other") // contract | disclosure | addendum | other
+  status        String    @default("draft") // draft | sent | signed | declined | expired
+  notes         String?
+  fileUrl       String?
+  fileName      String?
+  fileKey       String? // stored filename under uploads/ (random prefix, not the original name)
+  fileSize      Int?
+  sentAt        DateTime?
+  signedAt      DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  brokerage   Brokerage      @relation(fields: [brokerageId], references: [id], onDelete: Cascade)
+  agent       AgentProfile?  @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  contact     Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  property    Property?      @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  transaction Transaction?   @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+
+  @@index([brokerageId])
+  @@index([agentId])
+  @@index([contactId])
+  @@index([propertyId])
   @@index([transactionId])
 }
 
