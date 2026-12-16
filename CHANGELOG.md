@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.14.76 - 2026-12-15
+
+### Added (W3 - Snapshots / provisioning)
+- `SetupTemplate` model: tenant-owned named JSON bundle (`name`, `description?`, `payload`) capturing branding settings + pipelines/stages + workflows/triggers/actions + funnels/pages.
+- `src/lib/provisioning/bundle.ts`: pure compute (`parseBundle`, `summarizeBundle`, `emptyBundle`) + 11 unit tests. Rejects unknown keys and malformed rows.
+- API `GET/POST /api/setup-templates` (list, create-from-payload, snapshot current setup) + `GET/DELETE /api/setup-templates/[id]` + `POST /api/setup-templates/[id]/apply` (`settings.{read,create,delete,manage}`). Session-tenant scoped.
+- `SetupTemplatesCard.tsx` mounted in the Team section (tab `setup-templates`): snapshot button, template list with bundle summaries, per-template apply.
+- Apply semantics: branding overwrite; pipelines/workflows/funnels skip on same-name to keep re-apply idempotent. `Funnel.domain` is never copied (unique constraint).
+- **Cross-tenant replication is DEFERRED** - the role matrix has no platform/super-admin, so apply runs in-tenant only. A future platform-admin role unlocks the 'across clients' outcome.
+
 All notable changes to the AiCRM project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 

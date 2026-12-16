@@ -132,6 +132,25 @@ model Tenant {
   contacts   Contact[]
   tags       Tag[]
   triggerLinks TriggerLink[]
+  setupTemplates SetupTemplate[]
+}
+
+// W3 — snapshots/provisioning: a captured setup (pipelines, workflows, funnels/pages,
+// branding settings) that can be re-applied into the owning tenant. Payload shape is
+// defined by `src/lib/provisioning/bundle.ts`. Cross-tenant replication needs a
+// platform-admin role the W4 matrix does not define — this is in-tenant by design.
+model SetupTemplate {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  description String?
+  payload     Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
 }
 
 model Brokerage {

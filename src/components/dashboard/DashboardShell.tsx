@@ -124,6 +124,7 @@ const Vault = lazy(() => import('@/components/Vault'));
 const PermissionMatrix = lazy(() => import('@/components/PermissionMatrix'));
 const DomainSettingsCard = lazy(() => import('@/components/DomainSettingsCard'));
 const BrandingSettingsCard = lazy(() => import('@/components/BrandingSettingsCard'));
+const SetupTemplatesCard = lazy(() => import('@/components/SetupTemplatesCard'));
 const AgentAuditAdapter = lazy(() => import('./adapters/AgentAuditAdapter'));
 const ApprovalQueueAdapter = lazy(() => import('./adapters/ApprovalQueueAdapter'));
 
@@ -407,6 +408,13 @@ const SECTIONS: Section[] = [
         description:
           'Logo, palette, and app name swapped per tenant — the white-labelled shell chrome.',
         component: BrandingSettingsCard,
+      },
+      {
+        id: 'setup-templates',
+        label: 'Setup Templates',
+        description:
+          'Snapshots / provisioning — capture pipelines, workflows, pages and branding as a bundle, then re-apply.',
+        component: SetupTemplatesCard,
       },
       {
         id: 'vault',
