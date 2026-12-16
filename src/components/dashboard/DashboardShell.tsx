@@ -119,6 +119,7 @@ const CoworkDashboard = lazy(() => import('@/components/CoworkDashboard'));
 const TeamManager = lazy(() => import('@/components/TeamManager'));
 const Vault = lazy(() => import('@/components/Vault'));
 const PermissionMatrix = lazy(() => import('@/components/PermissionMatrix'));
+const DomainSettingsCard = lazy(() => import('@/components/DomainSettingsCard'));
 const AgentAuditAdapter = lazy(() => import('./adapters/AgentAuditAdapter'));
 const ApprovalQueueAdapter = lazy(() => import('./adapters/ApprovalQueueAdapter'));
 
@@ -388,6 +389,13 @@ const SECTIONS: Section[] = [
         description:
           'Role capability matrix: what each built-in role may do across every module and action.',
         component: PermissionMatrix,
+      },
+      {
+        id: 'domain',
+        label: 'Custom Domain',
+        description:
+          'Map a domain to the branded app and pages — records the mapping and shows the CNAME to publish.',
+        component: DomainSettingsCard,
       },
       {
         id: 'vault',

@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 > verification runs recorded at the time, so the log is complete rather than
 > quietly skipping three releases.
 
+## 0.14.74 (2026-12-15)
+
+- **W1 Custom domain:** domain settings panel on the existing `Tenant.domain` (unique) column — no schema change. API `GET/PATCH /api/settings/domain` (`settings.{read,update}`, admin-only; hostname normalization + validation; P2002 → 409 friendly conflict). UI `DomainSettingsCard` mounted in DashboardShell `team` section (tab `domain`, after `permissions`): status chip, set/clear domain, and the CNAME record to publish. Actual DNS + edge routing / certificate provisioning is ops-side (BLOCKED-ON-ROBERT class) — this panel records the mapping intent and shows the record, it does not provision DNS.
+
 ## 0.14.73 (2026-12-15)
 
 - **L6 Documents/contracts:** `Document` model (brokerage-scoped, optional agent/contact/property/transaction links; `kind` contract|disclosure|addendum|other; `status` draft|sent|signed|declined|expired with sentAt/signedAt stamping; local file attach via `fileKey` under `uploads/`). API `GET/POST /api/documents` + `PATCH/DELETE /api/documents/[id]` + `POST /api/documents/[id]/upload` + `GET /api/documents/[id]/file` (path-traversal-guarded stream). Permission `leads.{read,create,update,delete}` (agents lack delete). UI `DocumentsCard` mounted in DashboardShell `crm` section (tab `documents`). Real e-sign delivery (DocuSign etc.) is provider-credential-gated — status transitions are human-in-the-loop acknowledgements until a provider integration exists.
