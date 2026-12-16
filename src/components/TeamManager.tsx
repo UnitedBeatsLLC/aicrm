@@ -22,10 +22,17 @@ interface Team {
   agents: { id: string; user: { name: string | null; email: string } }[];
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string) => {
+  const r = await fetch(url);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error((body as { error?: string })?.error || 'Failed to load team');
+  }
+  return body;
+};
 
 export default function TeamManager() {
-  const { data, isLoading, mutate } = useSWR<{ agents: Agent[]; teams: Team[] }>(
+  const { data, error, isLoading, mutate } = useSWR<{ agents: Agent[]; teams: Team[] }>(
     '/api/team',
     fetcher
   );
@@ -157,6 +164,10 @@ export default function TeamManager() {
       {/* Agents table */}
       {isLoading ? (
         <div className="text-center text-gray-400 py-8">Loading team...</div>
+      ) : error ? (
+        <div className="text-center text-red-600 py-8 text-sm">
+          {(error as Error).message}
+        </div>
       ) : (
         <div className="bg-surface border border-gray-200 rounded-xl overflow-hidden">
           <table className="w-full text-sm">
