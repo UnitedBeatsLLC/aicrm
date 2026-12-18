@@ -1,0 +1,20 @@
+# -*- coding: utf-8 -*-
+"""One-shot version bump to 0.14.58."""
+import json, pathlib, re
+
+root = pathlib.Path(r"C:\Users\hyper\workspace\coreconsole")
+NEW = "0.14.58"
+
+vm = root / "VERSION.md"
+t = vm.read_text(encoding="utf-8")
+t = re.sub(r"\b0\.14\.57\b", NEW, t)
+vm.write_text(t, encoding="utf-8")
+
+(root / "VERSION").write_text(NEW + "\n", encoding="utf-8")
+
+pj = root / "package.json"
+d = json.loads(pj.read_text(encoding="utf-8"))
+d["version"] = NEW
+pj.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+print("bumped to", NEW)
