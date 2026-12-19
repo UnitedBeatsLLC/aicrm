@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.14.77 - 2026-12-18
+
+### Changed
+- **One UI by Default (Robert's Dec 18 FINAL ruling, 22:41):** `TODO.md` / `ROADMAP.md` no longer carry the Advanced-toggle doctrine. Default is one interface; capabilities are organized with tabs/sections, never hidden behind a blanket Simple/Advanced mode. Source already complied (no mode switch in `src/`).
+- **Delivery providers are real:** `src/lib/delivery/{resend,twilio}.ts` replaced dead stubs with HTTP Resend/Twilio sends + loud console-mock fallback. Credentials resolve from env **or** the encrypted Vault (`resend`, `twilio_sid`, `twilio_auth`, `twilio_from`) via `src/lib/delivery/credentials.ts`. `mailer.ts` (verify/reset/invite) shares the Resend path. Campaign diagnosis uses `hasLiveDelivery()` so Vault-stored keys do not raise a false `DELIVERY_MOCK`.
+- `.env.example` documents delivery credential **names** (never values).
+
+### Fixed
+- JWT tamper test was flaky: flipping the last base64url char of a 32-byte HMAC can decode to the same signature bytes (2 significant bits). Now flips a mid-signature character. Not a security hole — the verify path was already sound.
+
+### Verified
+- 271/271 unit tests, `tsc --noEmit` clean.
+- Live Resend/Twilio roundtrip is **unproven** until key values are supplied (blocked on Robert). Unit tests cover request shape + mock fallback.
+
 ## v0.14.76 - 2026-12-15
 
 ### Added (W3 - Snapshots / provisioning)
