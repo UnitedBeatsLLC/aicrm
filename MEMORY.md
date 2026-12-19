@@ -80,8 +80,10 @@
     orchestrators (Hermes Agent / OpenClaw), plus `probeLocalProvider()` for liveness.
 *   `src/lib/inngest/functions/campaign-scheduler.ts`: hourly tick + per-step executor.
     Atomic claim via `updateMany` filtered on `status: "queued"` prevents double-sends.
-*   `src/lib/delivery/{resend,twilio}.ts`: **still stubs.** The only remaining gap
-    between the scheduler and real sends; blocked on credentials.
+*   `src/lib/delivery/{resend,twilio}.ts`: **real transports** (HTTP Resend/Twilio)
+    with console-mock fallback. Credentials resolve from env or the encrypted Vault
+    (`resend`, `twilio_sid`, `twilio_auth`, `twilio_from`) via
+    `src/lib/delivery/credentials.ts`. Blocked only on key values (Robert).
 *   `scripts/start-standalone.mjs`: the deploy entrypoint. Stages `.next/static` +
     `public/` into the standalone tree — `next build` copies neither, so raw
     `server.js` serves an unstyled skeleton while logging as healthy.

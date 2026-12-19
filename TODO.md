@@ -57,10 +57,12 @@
       rows, `CampaignManager` Activity panel rewritten to the real schema
       contract, `startCampaign` really enqueues. Diagnosis surfaces paused
       campaign / no enrollments / mock delivery / waiting-on-scheduler.
-- [ ] **SMS/Email delivery providers** — `src/lib/delivery/{resend,twilio}.ts` are
-      placeholders. `resend`, `twilio` are already dependencies; wire the real clients.
-      **This is now the only gap between the scheduler and real sends.** Blocked on
-      credentials (API keys).
+- [x] **SMS/Email delivery providers** — `src/lib/delivery/{resend,twilio}.ts` are now
+      real transports (HTTP Resend/Twilio) with console-mock fallback. Credentials
+      resolve from env **or** the encrypted Vault (`resend`, `twilio_sid`,
+      `twilio_auth`, `twilio_from`); `mailer.ts` (verify/reset/invite) uses the same
+      Resend path. **Remaining: provide keys** (Robert). Until then sends stay
+      console-mock and diagnosis reports `DELIVERY_MOCK` honestly.
 
 ## 🟡 P2 — Quality & Polish
 

@@ -1,11 +1,15 @@
 /**
- * Mailer abstraction.
+ * Mailer abstraction for transactional email (verify, reset, team invite).
  *
- * In development, emails are logged to the console. For production,
- * set EMAIL_PROVIDER and provide credentials (see .env.example).
+ * Console by default so development never needs a provider. When
+ * `EMAIL_PROVIDER=resend` (or RESEND_API_KEY is set and provider is left at
+ * console), mail goes through the same Resend transport the campaign
+ * scheduler uses — one send path per channel, credentials from env or vault.
  *
- * Supported providers: console (dev), smtp, resend, sendgrid (planned).
+ * SMTP remains unimplemented; it returns success:false rather than pretending.
  */
+
+import { sendEmail as sendViaResend } from './delivery/resend';
 
 export interface EmailMessage {
   to: string;
@@ -17,27 +21,33 @@ export interface EmailMessage {
 export async function sendEmail(message: EmailMessage): Promise<{ success: boolean; provider: string }> {
   const provider = process.env.EMAIL_PROVIDER || 'console';
 
-  switch (provider) {
-    case 'console':
-    default:
-      // Development: log to console with a prominent "EMAIL" banner
-      console.log('\n📧 ─────────── EMAIL (dev console) ───────────');
-      console.log(`To:      ${message.to}`);
-      console.log(`Subject: ${message.subject}`);
-      console.log('Body:');
-      console.log(message.text);
-      console.log('───────────────────────────────────────────────\n');
-      return { success: true, provider: 'console' };
+  // Explicit resend, or console-with-a-key: keys present means the operator
+  // expects real mail. Console is the fallback only when nothing is configured.
+  const wantsResend = provider === 'resend' || (provider === 'console' && Boolean(process.env.RESEND_API_KEY));
 
-    case 'smtp':
-      // Placeholder for SMTP integration (e.g., nodemailer)
-      console.warn('SMTP provider not yet configured — email not sent:', message.to);
-      return { success: false, provider: 'smtp' };
-
-    case 'resend':
-    case 'sendgrid':
-      // Placeholder for HTTP API-based providers
-      console.warn(`${provider} provider not yet configured — email not sent:`, message.to);
-      return { success: false, provider };
+  if (wantsResend || provider === 'sendgrid') {
+    if (provider === 'sendgrid') {
+      // Not wired yet — fail honestly instead of dropping the mail silently.
+      console.warn('SendGrid provider not yet configured — email not sent:', message.to);
+      return { success: false, provider: 'sendgrid' };
+    }
+    const r = await sendViaResend(message.to, message.subject, message.html ?? `<p>${message.text}</p>`, {
+      text: message.text,
+    });
+    return { success: r.success, provider: r.provider };
   }
+
+  if (provider === 'smtp') {
+    console.warn('SMTP provider not yet configured — email not sent:', message.to);
+    return { success: false, provider: 'smtp' };
+  }
+
+  // Development: log to console with a prominent "EMAIL" banner
+  console.log('\n📧 ─────────── EMAIL (dev console) ───────────');
+  console.log(`To:      ${message.to}`);
+  console.log(`Subject: ${message.subject}`);
+  console.log('Body:');
+  console.log(message.text);
+  console.log('──────────────────────────────────────────────\n');
+  return { success: true, provider: 'console' };
 }

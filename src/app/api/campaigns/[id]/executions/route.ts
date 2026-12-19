@@ -4,9 +4,9 @@ import { sessionTenantId } from '@/lib/auth/tenant';
 import { requirePermission } from '@/lib/auth/session-guard';
 import {
   diagnoseCampaignExecution,
-  deliveryIsMock,
   type ExecutionSummary,
 } from '@/lib/campaigns/execution-diagnosis';
+import { hasLiveDelivery } from '@/lib/delivery/credentials';
 
 /**
  * GET /api/campaigns/[id]/executions — campaign execution log + "why did nothing
@@ -22,7 +22,6 @@ export async function GET(
 ) {
   const auth = await requirePermission('campaigns', 'read');
   if (auth instanceof NextResponse) return auth;
-  const session = auth.session;
 
   const { id } = await params;
   const tenantId = await sessionTenantId();
@@ -97,11 +96,14 @@ export async function GET(
       enrolledLeads: enrolledLeads.length,
     };
 
+    // Resolve env + vault so a key stored in the Vault UI does not raise a
+    // false DELIVERY_MOCK warning (deliveryIsMock() only sees process.env).
+    const live = await hasLiveDelivery();
     const reasons = diagnoseCampaignExecution({
       campaignStatus: campaign.status,
       stepCount: campaign.steps.length,
       summary,
-      deliveryIsMock: deliveryIsMock(),
+      deliveryIsMock: live.mock,
     });
 
     return NextResponse.json({

@@ -104,9 +104,11 @@ export function diagnoseCampaignExecution(input: DiagnosisInput): DiagnosisReaso
       code: "DELIVERY_MOCK",
       severity: "warning",
       message:
-        "Email/SMS delivery is running in console-mock mode (RESEND_API_KEY / TWILIO_* are not set). " +
+        "Email/SMS delivery is running in console-mock mode (no provider credentials resolved). " +
         "Messages are logged and marked sent, but no real message leaves this machine.",
-      remedy: "Add provider credentials to .env to switch to live delivery.",
+      remedy:
+        "Add RESEND_API_KEY and TWILIO_* to the environment, or store them in the Vault " +
+        "(providers: resend, twilio_sid, twilio_auth, twilio_from), to switch to live delivery.",
     });
   }
 

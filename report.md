@@ -59,3 +59,26 @@ Continue the builder loop on `prompt-cycle.txt` v3. Tier-1 focus remains deliver
 
 - No CDP/Muse.ai browser sweep this tick — doc/test hygiene only, no UI surface change to audit live. Next cycle that ships UI must run the dual-agent QA.
 - Prototype SPA in public/ still awaiting owner disposition (TODO).
+
+---
+
+## [2026-12-18] Builder loop cycle — delivery providers wired (Resend/Twilio)
+
+### Verified deltas
+
+| Item | Status | Evidence |
+|---|---|---|
+| Delivery credential resolution (env ? Vault) | verified | src/lib/delivery/credentials.ts; unit tests cover env-prefer, vault-fallback, decrypt-fail ? null. |
+| Real Resend/Twilio transports | verified | Replaced dead stubs (zero importers) with HTTP send + console-mock. providers.test.ts covers mock path, live POST, and provider-error (no false success). |
+| mailer.ts shares Resend path | verified | Verify/reset/invite email now sends live when a key exists; SendGrid/SMTP still fail honestly. |
+| Campaign diagnosis honors Vault keys | verified | /api/campaigns/[id]/executions uses hasLiveDelivery() so a Vault-stored key does not raise false DELIVERY_MOCK. Remedy text updated. |
+| .env.example documents credential names | verified | RESEND_API_KEY, EMAIL_FROM, TWILIO_* — names only, no values. |
+| Full suite | verified | **271/271** tests, 	sc --noEmit clean, eslint 0 errors on touched files. |
+
+### Blocked (on Robert)
+
+- Actual provider keys (Resend + Twilio). Code path is ready; values go in Vault or server env — never in the repo.
+
+### Claims discipline note
+
+Live send to Resend/Twilio was **not** exercised against the real APIs this pass (no keys). Those legs are **proposed-until-keyed**: unit-tested request shape + mock fallback verified. A first real send should be treated as the roundtrip proof.
