@@ -307,7 +307,7 @@ export default function PermissionMatrix({}: Props) {
       <p className="text-[10px] text-gray-400">
         Role is a free string on the User row — an unknown role gets NO grants
         (fail-closed). This matrix is capability-based, not row-level: tenant
-        scoping stays in each route's own query. Audit is append-only; users
+        scoping stays in each route&apos;s own query. Audit is append-only; users
         read it, the system writes it. Saves require <code>team.manage</code>.
       </p>
     </div>

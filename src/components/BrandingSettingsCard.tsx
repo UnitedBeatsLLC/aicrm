@@ -72,7 +72,7 @@ export default function BrandingSettingsCard() {
   return (
     <div>
       <p style={{ fontSize: 13, color: '#64748b', marginTop: 0 }}>
-        Put your brokerage's name and colors on the app. The shell chrome swaps to match the
+        Put your brokerage&apos;s name and colors on the app. The shell chrome swaps to match the
         tenant — logo, display name, and accent color.
       </p>
 
