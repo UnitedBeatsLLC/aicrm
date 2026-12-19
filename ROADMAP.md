@@ -109,11 +109,15 @@ Priority order:
 6. **[P3] HubSpot-style craft pass** — empty states, contextual tooltips, first-run
    onboarding. Not a feature; it is what makes the existing features legible.
 
-**Advanced-toggle doctrine (do not regress):** four coreconsole-only leads must stay
-behind the `advanced` switch, never deleted and never in the standard view:
-AI Avatar Video, Investment Calculators + Document Vault, AgentCore Console /
-Agent Studio, Lead Map / Foreclosures / Objection Handling. Parity-first UI means the
-standard view matches competitors; differentiators live behind the toggle.
+**One UI by Default (Robert's Dec 18 FINAL ruling, 22:41 — supersedes the old
+Advanced-toggle doctrine):** default is ONE user interface. The coreconsole-only
+leads — AI Avatar Video, Investment Calculators + Document Vault, AgentCore Console /
+Agent Studio, Lead Map / Foreclosures / Objection Handling — live on that single
+surface like everything else. Organize with tabs, sections, anchors, and ordering;
+organizing is not hiding. A Simple/Advanced split is the exception, not the pattern:
+case-by-case, ruled per surface by Robert, never a blanket mode system or a
+feature-flag/tier gate. Parity-first still means matching competitors' layout and
+mental model; differentiators are additional tabs/sections, not a second mode.
 
 ## Phase 4: Real Estate Deep-Dive (v1.0.x)
 - [x] Property management (MLS-compliant CRUD + UI)

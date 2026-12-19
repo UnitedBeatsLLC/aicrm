@@ -31,8 +31,17 @@ describe('JWT session tokens', () => {
 
   it('should reject a tampered token', async () => {
     const token = await createSessionToken(samplePayload);
-    // Tamper with the last character
-    const tampered = token.slice(0, -1) + (token.slice(-1) === 'A' ? 'B' : 'A');
+    // Flip a character in the MIDDLE of the signature, not the last one.
+    // Base64url's final char of a 32-byte HMAC carries only 2 significant bits
+    // (43 chars), so A↔B can decode to the identical signature bytes and the
+    // "tampered" token verifies — a test flake, not a security hole.
+    const parts = token.split('.');
+    expect(parts).toHaveLength(3);
+    const sig = parts[2];
+    const mid = Math.floor(sig.length / 2);
+    const flipped = sig[mid] === 'A' ? 'B' : 'A';
+    const tampered = `${parts[0]}.${parts[1]}.${sig.slice(0, mid)}${flipped}${sig.slice(mid + 1)}`;
+    expect(tampered).not.toBe(token);
     const result = await verifySessionToken(tampered);
     expect(result).toBeNull();
   });

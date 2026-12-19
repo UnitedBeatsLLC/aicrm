@@ -78,10 +78,14 @@
 - [ ] **HubSpot-style craft pass** — empty states, contextual tooltips on icon
       buttons, first-run onboarding. Not new features; makes existing ones legible.
 
-> **Advanced-toggle doctrine:** AI Avatar Video, Investment Calculators + Document
-> Vault, AgentCore Console / Agent Studio, and Lead Map / Foreclosures / Objection
-> Handling stay behind the `advanced` switch. Never delete them; never put them in
-> the standard (parity) view.
+> **One UI by Default (Robert's Dec 18 FINAL ruling, 22:41 — supersedes the old
+> Advanced-toggle doctrine):** default is ONE user interface. Nothing is hidden under
+> Advanced. AI Avatar Video, Investment Calculators + Document Vault, AgentCore
+> Console / Agent Studio, and Lead Map / Foreclosures / Objection Handling live on
+> the single surface like everything else. Organize with tabs, sections, anchors, and
+> ordering — organizing is not hiding. A Simple/Advanced split is the exception, not
+> the pattern: case-by-case, ruled per surface by Robert, never a blanket mode system
+> or a feature-flag/tier gate. Never delete or narrow a feature to make a surface pass.
 
 - [ ] **Decide what to do with the prototype SPA in `public/`.** Verified 2026-12-08:
       `public/` contains a complete second CRM interface — `index.html` (116 lines),

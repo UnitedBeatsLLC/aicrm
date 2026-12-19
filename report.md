@@ -35,3 +35,27 @@
 ### Next cycle
 
 Continue the builder loop on `prompt-cycle.txt` v3. Tier-1 focus remains delivery-provider wiring (blocked on Resend/Twilio credentials â†’ Robert) and parity/One-UI audit of existing surfaces. Do not re-do this transition.
+
+---
+
+## [2026-12-18] Builder loop cycle — One UI doctrine sync + JWT test flake
+
+### Verified deltas
+
+| Item | Status | Evidence |
+|---|---|---|
+| One UI audit of source | verified | No Simple/Advanced mode switch in src/ (only comments). DashboardShell already exposes all 27 tabs on one surface — organizing, not hiding. |
+| TODO.md Advanced-toggle doctrine replaced | verified | Now cites Robert's Dec 18 FINAL 22:41 One UI by Default. |
+| ROADMAP.md same doctrine replaced | verified | Same ruling; differentiators are tabs/sections, not a second mode. |
+| JWT tamper test flake root-caused | verified | Base64url last char of a 32-byte HMAC carries 2 significant bits; A?B can decode to identical signature bytes, so the "tampered" token sometimes verifies. Test bug, not a security hole (jwt.ts verify path is sound). |
+| JWT test fixed | verified | Tamper now flips a mid-signature character. |
+| Full unit suite | verified | **258/258 passed** (24 files). |
+
+### Blocked (on Robert)
+
+- SMS/Email delivery providers (src/lib/delivery/{resend,twilio}.ts) — need Resend/Twilio credentials. This remains the only gap between the campaign scheduler and real sends.
+
+### Not done this cycle (honest)
+
+- No CDP/Muse.ai browser sweep this tick — doc/test hygiene only, no UI surface change to audit live. Next cycle that ships UI must run the dual-agent QA.
+- Prototype SPA in public/ still awaiting owner disposition (TODO).
