@@ -1,8 +1,13 @@
 "use client";
 import React from 'react';
+import useSWR from 'swr';
 import ApprovalQueue from './ApprovalQueue';
 
+const fetcher = (url: string) => fetch(url).then((r) => r.json());
+
 export default function CoworkDashboard() {
+  const { data: brand } = useSWR('/api/settings/branding', fetcher);
+  const appName: string = brand?.appName?.trim() || 'AiCRM';
   // Mock data for the Approval Queue to demonstrate proactive agents
   const pendingActions = [
     {
@@ -35,7 +40,7 @@ export default function CoworkDashboard() {
           <input
             type="text"
             className="w-full pl-10 pr-12 py-4 rounded-xl border border-gray-200 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-lg"
-            placeholder="Ask AiCRM anything or type / or @"
+            placeholder={`Ask ${appName} anything or type / or @`}
           />
           <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
             <button className="p-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100">

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import useSWR from 'swr';
 import {
   BarChart3,
   Building2,
@@ -13,6 +14,8 @@ import {
   Workflow,
   X,
 } from 'lucide-react';
+
+const fetcher = (url: string) => fetch(url).then((r) => r.json());
 
 interface TourStep {
   title: string;
@@ -75,6 +78,8 @@ export default function OnboardingTour({
   onClose: () => void;
 }) {
   const [step, setStep] = useState(0);
+  const { data: brand } = useSWR('/api/settings/branding', fetcher);
+  const appName: string = brand?.appName?.trim() || 'AiCRM';
 
   // Reset to the first step whenever the tour is closed, so the next
   // open always starts from the beginning.
@@ -101,6 +106,7 @@ export default function OnboardingTour({
 
   const current = STEPS[step];
   const isLast = step === STEPS.length - 1;
+  const displayTitle = current.title.replace('AiCRM', appName);
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
@@ -123,7 +129,7 @@ export default function OnboardingTour({
             <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">
               Step {step + 1} of {STEPS.length}
             </p>
-            <h3 className="text-xl font-bold text-gray-900">{current.title}</h3>
+            <h3 className="text-xl font-bold text-gray-900">{displayTitle}</h3>
           </div>
         </div>
 
