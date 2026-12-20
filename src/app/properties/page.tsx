@@ -7,7 +7,7 @@ import Link from 'next/link';
 import {
   Building2, Search, BedDouble, Bath, Maximize, Loader2,
 } from 'lucide-react';
-import { LISTING_STATUS_META, listingStatusMeta } from '@/lib/listing-status';
+import { listingStatusMeta } from '@/lib/listing-status';
 
 interface Property {
   id: string;

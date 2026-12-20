@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { getSession } from '@/lib/auth/jwt';
 import { normalizeCriteria, serializeCriteria } from '@/lib/segments/criteria';
 import { requirePermission } from '@/lib/auth/session-guard';
 
@@ -12,12 +11,6 @@ import { requirePermission } from '@/lib/auth/session-guard';
  * row belongs to the session brokerage before returning or creating anything —
  * a saved view is not a cross-tenant read.
  */
-
-async function sessionAgent() {
-  const session = await getSession();
-  if (!session?.agentId) return null;
-  return session;
-}
 
 export async function GET() {
   try {

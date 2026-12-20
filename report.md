@@ -82,3 +82,40 @@ Continue the builder loop on `prompt-cycle.txt` v3. Tier-1 focus remains deliver
 ### Claims discipline note
 
 Live send to Resend/Twilio was **not** exercised against the real APIs this pass (no keys). Those legs are **proposed-until-keyed**: unit-tested request shape + mock fallback verified. A first real send should be treated as the roundtrip proof.
+
+---
+
+## [2026-12-19] Builder loop cycle — build unblocked + dual-agent QA sweep
+
+### Verified deltas
+
+| Item | Status | Evidence |
+|---|---|---|
+| `next build` blocker root-caused | verified | 2x `react/no-unescaped-entities` errors (raw apostrophes in JSX text) failed the Lint step. Warnings do not fail; errors do. |
+| JSX apostrophe escapes applied | verified | `BrandingSettingsCard.tsx:75` + `PermissionMatrix.tsx:310` now use `'`. Diff is 2 lines. |
+| Production build | verified | `npm run build` green; `.next/standalone/server.js` present (build-qacycle2.log). |
+| Standalone server on `:3010` | verified | `/aicrm/api/health` 200. |
+| Unauthenticated CDP route sweep | verified | `scripts/qa-audit.mjs` (Edge CDP :9222): 0 console errors, 0 uncaught exceptions, 0 auth-guard leaks. Auth gate intact. |
+| Authenticated CDP route sweep | verified | Login `demo@aicrm.com` ? 200/me 200. 7 pages + 27 API routes probed. 0 console errors, 0 uncaught exceptions, 0 API 5xx. |
+| `/api/team` 403 for admin | verified (expected) | Documented permission boundary (MEMORY-live-verify-recipes): team management is brokerage_admin-only. NOT a defect. |
+| `/contacts/<fake-uuid>` 404 | verified (expected) | Nonexistent record. NOT a defect. |
+| Lint fixes shipped | verified | Commit `efab451` pushed `d279f41..efab451`. |
+
+### Coverage / defect triage
+
+| Severity | Finding | Classification |
+|---|---|---|
+| P0 | none | — |
+| P1 | none | — |
+| P2 | `/api/team` 403 as admin | Known boundary, not a bug. Record only. |
+| P2 | `/contacts/<fake-uuid>` 404 | Expected for missing record. |
+| P2 | unused-var eslint warnings (5) | Optional cleanup; do not block. |
+
+### Blocked (on Robert)
+
+- Live Resend/Twilio sends (credentials). Wiring + vault resolver shipped in `3b96dac`; roundtrip unproven until keys.
+
+### Next
+
+- Optional: clean the 5 unused-var warnings.
+- Next cycle primary item: smallest remaining follow-up or review-pass verify (brand-swap hardcoded "AiCRM" in OnboardingTour/CoworkDashboard/layout.tsx title is the known open follow-up).

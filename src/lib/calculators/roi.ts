@@ -33,7 +33,6 @@ export interface RoiResult {
 
 export function computeRoi(input: RoiInput): RoiResult {
   const {
-    purchasePrice,
     downPayment,
     renovationCost,
     monthlyRent,

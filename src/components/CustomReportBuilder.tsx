@@ -74,25 +74,6 @@ function pct(rate: number | null): string {
   return rate === null ? '—' : `${Math.round(rate * 100)}%`;
 }
 
-function metricCell(group: ReportGroup, metric: string): string {
-  switch (metric) {
-    case 'contacts':
-      return String(group.contacts);
-    case 'leads':
-      return String(group.leads);
-    case 'hot':
-      return String(group.hot);
-    case 'won':
-      return String(group.won);
-    case 'lost':
-      return String(group.lost);
-    case 'winRate':
-      return pct(group.winRate);
-    default:
-      return '—';
-  }
-}
-
 export default function CustomReportBuilder({}: Props) {
   const [dimension, setDimension] = useState<string>('source');
   const [metric, setMetric] = useState<string>('contacts');

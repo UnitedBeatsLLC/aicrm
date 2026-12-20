@@ -10,7 +10,6 @@ const DEFAULT_APP_NAME = 'AiCRM';
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 
 const BRAND_FIELDS = ['appName', 'logoUrl', 'primaryColor'] as const;
-type BrandField = (typeof BRAND_FIELDS)[number];
 
 function validateField(field: string, value: string | null): string | null {
   if (value === null) return null;
