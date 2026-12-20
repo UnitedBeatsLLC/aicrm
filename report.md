@@ -119,3 +119,26 @@ Live send to Resend/Twilio was **not** exercised against the real APIs this pass
 
 - Optional: clean the 5 unused-var warnings.
 - Next cycle primary item: smallest remaining follow-up or review-pass verify (brand-swap hardcoded "AiCRM" in OnboardingTour/CoworkDashboard/layout.tsx title is the known open follow-up).
+
+---
+
+## [2026-12-19] Builder loop cycle — brand-swap hardcoded AiCRM strings
+
+### Verified deltas
+
+| Item | Status | Evidence |
+|---|---|---|
+| `layout.tsx` `<title>` brand-swapped | verified | `generateMetadata` resolves tenant appName via `sessionTenantId()` + `prisma.tenant`, falls back to "AiCRM". |
+| `OnboardingTour.tsx` welcome title brand-swapped | verified | SWR fetches `/api/settings/branding`, substitutes `appName` at render (hooks before early return). |
+| `CoworkDashboard.tsx` placeholder brand-swapped | verified | SWR fetches branding, interpolates `appName` in the input placeholder. |
+| tsc clean | verified | `npx tsc --noEmit --pretty false` — 0 errors. |
+| eslint clean | verified | 0 errors 0 warnings on all three files (fixed a rules-of-hooks violation: `useSWR` was after an early return). |
+| Shipped | verified | Commit `da3f119` pushed `093fb37..da3f119`. |
+
+### Note
+
+This closes the W2 follow-up ("brand-swap hardcoded AiCRM in OnboardingTour/CoworkDashboard/layout.tsx title"). The W2 branding system (`Tenant.appName` + `/api/settings/branding` + `BrandChrome`) now covers every surface that names the product.
+
+### Blocked (on Robert)
+
+- Live Resend/Twilio sends (credentials). Wiring shipped `3b96dac`; roundtrip unproven until keys.
