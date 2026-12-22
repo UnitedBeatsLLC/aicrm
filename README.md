@@ -4,7 +4,9 @@ A multi-tenant, agentic CRM built for real estate professionals. Contacts, prope
 
 ## Status
 
-**Active development.** Version 0.13.1 (per `VERSION.md`, `package.json`, and `CHANGELOG.md`). Last commit 2026-11-12 (org transfer to RealEstateCRMLLC, merge-conflict cleanup, dev port moved from 3001 to 3007 to avoid colliding with leadG). Before that, the most recent feature work was Oct 5–6, 2026 (contacts list page, webhook guards, pagination and Prisma fixes).
+**Active development.** Version **0.14.77** (per `VERSION.md`, `package.json`, and `CHANGELOG.md` — the three agree). Last commit 2026-12-19 (`72ca644`, on `main`, in sync with `origin/main`).
+
+Recent verified work (Dec 2026): the v0.14.64–0.14.77 parity and platform cycle — L1–L6 parity features (listings, calculators, offers, transactions, documents, reminders), W1–W3 white-label (custom domain, branded app shell, snapshots/provisioning), the W4 permissions system, real Resend/Twilio delivery transports with vault-backed credentials, One UI by Default (Robert's Dec 18 2026 ruling), and the brand-swap follow-up. See `CHANGELOG.md` for the full record.
 
 ## What it does
 
@@ -42,10 +44,24 @@ Next.js 15 (App Router) + React 19 + TypeScript + Tailwind v4; Prisma 7 (libSQL 
 
 ## What's working / what's not
 
-- The CRM core (contacts, properties, tasks, leads), the HyperNexus command/workflow/MCP layer, the theme system (light/dark + 6 accent palettes), and the social studio are implemented, per the changelog (v0.13.0–0.13.1) and the Oct 2026 commits.
-- No production deployment is documented in this repo — `DEPLOY.md` exists, but there is no live URL, uptime, or user evidence in the repo itself. The app is built by the main RealEstateCRM repo's CI (aicrm job), which was green as of Nov 12, 2026 (RealEstateCRM v0.63.5/6).
-- Housekeeping: `dev.db` (a ~430 KB SQLite database) is deliberately tracked in the repo (per the v0.13.1 changelog) — unusual, and worth revisiting if it ever holds real data. The old README published a demo-login password; it has been removed from this revision.
-- Live-service behavior (real AI calls, real SMS/email, real social posting) depends on API keys configured via `.env` — no evidence in the repo that the full chain has run end-to-end against live services.
+Verified in this repo (checked against tests, build, or live traffic — not just changelog claims):
+
+- **CRM core** (contacts, properties, tasks, leads), the **HyperNexus command/workflow/MCP layer**, the **theme system** (light/dark + 6 accent palettes), and the **social studio** are implemented.
+- **Parity + platform cycle v0.14.64–0.14.77** shipped: L1–L6 parity features (listings, calculators, offers, transactions, documents, reminders), W1–W3 white-label (custom domain, branded app shell, snapshots/provisioning), and the **W4 permissions system**. Full test suite **271/271 green**; `tsc --noEmit` and `eslint` clean after the last commit.
+- **Delivery transports are real, not stubs:** Resend/Twilio HTTP clients with vault-backed credential resolution (`src/lib/delivery/`), committed `3b96dac`. See 'Blocked' below.
+- **One UI by Default** (Robert's Dec 18 2026 ruling): single visible surface; source complies (no Simple/Advanced mode switch in `src/`); doctrine docs updated `d797688`.
+- **Brand-swap** of hardcoded 'AiCRM' strings (tenant `appName`) live-verified via Playwright 2026-12-20: page title + BrandChrome header, 0 console errors on login and dashboard.
+- **Route sweeps:** both unauth + auth CDP sweeps run via `scripts/qa-audit.mjs` and classified; the two auth findings are known-expected (team 403 role boundary, nonexistent-id 404).
+
+Blocked:
+
+- **Live Resend/Twilio sends** — wiring shipped `3b96dac`, but the roundtrip is unproven until live credentials are supplied. Vault/credential setup is Robert's call. Until then the transport degrades to a loud console-mock and never fakes a 'sent' result.
+- **No production deployment is documented in this repo** — `DEPLOY.md` exists, but there is no live URL, uptime, or user evidence here.
+- **Live-service behavior** (real AI calls, real SMS/email, real social posting) depends on API keys configured via `.env` / the vault — the full chain is not verified end-to-end against live services.
+
+Housekeeping:
+
+- `dev.db` (a ~430 KB SQLite database) is deliberately tracked in the repo (per the v0.13.1 changelog) — unusual, and worth revisiting if it ever holds real data. The demo-login password has been removed from this README and is not repeated here.
 
 ## Relationship to RealEstateCRM
 

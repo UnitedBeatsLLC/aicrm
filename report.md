@@ -142,3 +142,22 @@ This closes the W2 follow-up ("brand-swap hardcoded AiCRM in OnboardingTour/Cowo
 ### Blocked (on Robert)
 
 - Live Resend/Twilio sends (credentials). Wiring shipped `3b96dac`; roundtrip unproven until keys.
+
+
+## Cycle 2026-12-22 (loop tick + Dec 22 owner directives)
+
+- **VERIFIED** cache-cheap standing directive (Robert Dec 22 + amendment) recorded in project MEMORY.md Rules. aicrm = ESSENTIAL lane (running unchanged); 3 less-critical lanes carry the stand-down rule.
+- **VERIFIED** prompt-cycle.txt still v3: 13,446 B, SHA-256 33c2adec2c05d3bdb87b05061deee4af519aa06ceed6b3f7d92422ca3f9f2340 MATCH.
+- **VERIFIED** prompts.txt unchanged at post-v2-merge state (13,270 B, 72d66f0d...). Open question (should it move to v3?) still needs Robert's call — canonical name is prompt-cycle.txt.
+- **CONFIRMED** .pi/v3-extract.tmp (27,089 B, Dec 19) is a mojibake chat-copy scratch extract of the MASTER DIRECTIVE loop prompt. Authoritative clean text lives in prompt-cycle.txt + BUILDER-PROMPT.md. Safe to delete; left in place — deletion is Robert's call per the boundaries.
+- Git: in sync with origin/main (0/0). HEAD 72ca644. No new upstream work.
+- Next: idle unless a new directive/arrival. Live sends remain BLOCKED-ON-ROBERT (Resend/Twilio credentials).
+
+
+## Cycle 2026-12-22 (cut-list update 2 + KEEP COPY CURRENT)
+
+- **RECORDED** final cut-list classification + PROMOTE-AND-COPY-CURRENT standing directive in project MEMORY.md Rules. Final: all 12 running tabs ESSENTIAL (incl. aicrm); LESS-CRITICAL none; pause half of the cache rule has no live targets; 8 tabs stay paused.
+- **VERIFIED** git in sync with origin/main (0/0), HEAD 72ca644.
+- **SHIPPED (this cycle)** README.md copy brought current with verified state (KEEP COPY CURRENT directive): Status section now says v0.14.77 / last commit 2026-12-19 / 72ca644 (was v0.13.1 / 2026-11-12); What-is-working section split into Verified / Blocked / Housekeeping with claim labels. Read back after write.
+- Demo-login password stays out of README (not repeated).
+- Next: idle unless new work. Live sends BLOCKED-ON-ROBERT (Resend/Twilio credentials).
