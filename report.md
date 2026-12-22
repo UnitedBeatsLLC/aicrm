@@ -161,3 +161,14 @@ This closes the W2 follow-up ("brand-swap hardcoded AiCRM in OnboardingTour/Cowo
 - **SHIPPED (this cycle)** README.md copy brought current with verified state (KEEP COPY CURRENT directive): Status section now says v0.14.77 / last commit 2026-12-19 / 72ca644 (was v0.13.1 / 2026-11-12); What-is-working section split into Verified / Blocked / Housekeeping with claim labels. Read back after write.
 - Demo-login password stays out of README (not repeated).
 - Next: idle unless new work. Live sends BLOCKED-ON-ROBERT (Resend/Twilio credentials).
+
+
+## Cycle 2026-12-22 (vault UI gap-closure follow-up to 3b96dac)
+
+- **SHIPPED** `src/components/ModelManager.tsx` now exposes the four delivery credential rows that `src/lib/delivery/credentials.ts` already reads: `resend`, `twilio_sid`, `twilio_auth`, `twilio_from`. Previously the vault UI was LLM-only, so an operator literally could not write delivery keys through the UI — env vars were the only path, despite the shipped vault fallback.
+- Storage keys match `VAULT_PROVIDER_BY_ENV` **verified** (both sides grepped, exact match). Display labels are separate (`Resend (email)`, `Twilio Account SID`, `Twilio Auth Token`, `Twilio From Number`). `twilio_from` renders as a visible text field (it is a phone number, not a secret).
+- One UI by Default: same surface, grouped under `AI models` / `Delivery` section headings — nothing hidden behind a mode.
+- Consumer safety **verified** statically: `src/lib/ai/engine.ts` skips unknown providers (`NATIVE_MODEL_MAP` lookup + `continue`); `src/app/api/router/route.ts` matches only known LLM names. Delivery rows cannot pollute LLM resolution.
+- **Verified** `npx eslint src/components/ModelManager.tsx` clean + `npx tsc --noEmit` clean (exit 0 both).
+- **UNVERIFIED this pass:** live render of the new rows. The standalone server (PID 70496) still serves the prior build; rebuild needed for a live check. No version bump — wiring follow-up to v0.14.77.
+- Next: rebuild standalone + live-verify the vault rows when cheap. Live sends remain BLOCKED-ON-ROBERT (credentials).

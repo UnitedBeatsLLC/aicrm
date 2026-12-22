@@ -3,29 +3,62 @@
 import React, { useState, useEffect } from 'react';
 import { Shield, Server, Zap, Brain, Check, X, Key, Info } from 'lucide-react';
 
-type Provider = 'OpenAI' | 'Google Gemini' | 'Anthropic' | 'DeepSeek' | 'Qwen' | 'Xiaomi' | 'Hermes Agent' | 'OpenClaw';
+type ProviderKey =
+    | 'OpenAI' | 'Google Gemini' | 'Anthropic' | 'DeepSeek' | 'Qwen' | 'Xiaomi'
+    | 'Hermes Agent' | 'OpenClaw'
+    // Delivery credential keys — MUST match VAULT_PROVIDER_BY_ENV in
+    // src/lib/delivery/credentials.ts. Those are data keys, not display names.
+    | 'resend' | 'twilio_sid' | 'twilio_auth' | 'twilio_from';
 
 interface ProviderState {
-    provider: Provider;
+    /** ApiKey.provider column. Delivery keys are lowercase data keys. */
+    provider: ProviderKey;
+    /** What the operator sees. */
+    label: string;
     isConfigured: boolean;
     isLocal: boolean;
-    tier: 'Frontier (Tier 2)' | 'Fast (Tier 1)' | 'Local orchestrator';
+    tier: 'Frontier (Tier 2)' | 'Fast (Tier 1)' | 'Local orchestrator' | 'Email delivery' | 'SMS delivery';
+    /** Renders as a section heading on the one shared surface (One UI by Default). */
+    group: 'AI models' | 'Delivery';
+    /** Secrets render masked; plain values (like a from-number) render visible. */
+    fieldKind?: 'secret' | 'text';
+    hint?: string;
 }
 
 const INITIAL_PROVIDERS: ProviderState[] = [
-    { provider: 'OpenAI', isConfigured: false, isLocal: false, tier: 'Frontier (Tier 2)' },
-    { provider: 'Anthropic', isConfigured: false, isLocal: false, tier: 'Frontier (Tier 2)' },
-    { provider: 'Google Gemini', isConfigured: false, isLocal: false, tier: 'Fast (Tier 1)' },
-    { provider: 'DeepSeek', isConfigured: false, isLocal: false, tier: 'Frontier (Tier 2)' },
-    { provider: 'Qwen', isConfigured: false, isLocal: false, tier: 'Fast (Tier 1)' },
-    { provider: 'Xiaomi', isConfigured: false, isLocal: false, tier: 'Fast (Tier 1)' },
-    { provider: 'Hermes Agent', isConfigured: false, isLocal: true, tier: 'Local orchestrator' },
-    { provider: 'OpenClaw', isConfigured: false, isLocal: true, tier: 'Local orchestrator' },
+    { provider: 'OpenAI', label: 'OpenAI', isConfigured: false, isLocal: false, tier: 'Frontier (Tier 2)', group: 'AI models' },
+    { provider: 'Anthropic', label: 'Anthropic', isConfigured: false, isLocal: false, tier: 'Frontier (Tier 2)', group: 'AI models' },
+    { provider: 'Google Gemini', label: 'Google Gemini', isConfigured: false, isLocal: false, tier: 'Fast (Tier 1)', group: 'AI models' },
+    { provider: 'DeepSeek', label: 'DeepSeek', isConfigured: false, isLocal: false, tier: 'Frontier (Tier 2)', group: 'AI models' },
+    { provider: 'Qwen', label: 'Qwen', isConfigured: false, isLocal: false, tier: 'Fast (Tier 1)', group: 'AI models' },
+    { provider: 'Xiaomi', label: 'Xiaomi', isConfigured: false, isLocal: false, tier: 'Fast (Tier 1)', group: 'AI models' },
+    { provider: 'Hermes Agent', label: 'Hermes Agent', isConfigured: false, isLocal: true, tier: 'Local orchestrator', group: 'AI models' },
+    { provider: 'OpenClaw', label: 'OpenClaw', isConfigured: false, isLocal: true, tier: 'Local orchestrator', group: 'AI models' },
+    {
+        provider: 'resend', label: 'Resend (email)', isConfigured: false, isLocal: false,
+        tier: 'Email delivery', group: 'Delivery',
+        hint: 'API key from resend.com — powers campaign and transactional email.',
+    },
+    {
+        provider: 'twilio_sid', label: 'Twilio Account SID', isConfigured: false, isLocal: false,
+        tier: 'SMS delivery', group: 'Delivery',
+        hint: 'Account SID from the Twilio console.',
+    },
+    {
+        provider: 'twilio_auth', label: 'Twilio Auth Token', isConfigured: false, isLocal: false,
+        tier: 'SMS delivery', group: 'Delivery',
+        hint: 'Auth Token from the Twilio console.',
+    },
+    {
+        provider: 'twilio_from', label: 'Twilio From Number', isConfigured: false, isLocal: false,
+        tier: 'SMS delivery', group: 'Delivery', fieldKind: 'text',
+        hint: 'The sending phone number, e.g. +15551234567. Not a secret — shown so you can confirm it.',
+    },
 ];
 
 export default function ModelManager() {
     const [providers, setProviders] = useState<ProviderState[]>(INITIAL_PROVIDERS);
-    const [activeProvider, setActiveProvider] = useState<Provider | null>(null);
+    const [activeProvider, setActiveProvider] = useState<ProviderKey | null>(null);
     const [apiKeyInput, setApiKeyInput] = useState('');
     const [isSaving, setIsSaving] = useState(false);
     const [message, setMessage] = useState<{ text: string, type: 'success' | 'error' } | null>(null);
@@ -51,7 +84,7 @@ export default function ModelManager() {
         fetchConfiguredKeys();
     }, []);
 
-    const handleConnect = (provider: Provider) => {
+    const handleConnect = (provider: ProviderKey) => {
         setActiveProvider(provider);
         setApiKeyInput('');
         setMessage(null);
@@ -81,7 +114,8 @@ export default function ModelManager() {
                 setProviders(prev => prev.map(p =>
                     p.provider === activeProvider ? { ...p, isConfigured: true } : p
                 ));
-                setMessage({ text: `Successfully connected to ${activeProvider}`, type: 'success' });
+                const label = providers.find(p => p.provider === activeProvider)?.label ?? activeProvider;
+                setMessage({ text: `Successfully connected to ${label}`, type: 'success' });
                 setTimeout(() => setActiveProvider(null), 2000);
             } else {
                 const error = await response.json();
@@ -94,7 +128,7 @@ export default function ModelManager() {
         }
     };
 
-    const handleDisconnect = async (provider: Provider) => {
+    const handleDisconnect = async (provider: ProviderKey) => {
         try {
             const response = await fetch(`/api/vault?provider=${provider}`, {
                 method: 'DELETE'
@@ -162,36 +196,48 @@ export default function ModelManager() {
                 </div>
 
                 <div className="divide-y divide-gray-100">
-                    {providers.map((p) => (
-                        <div key={p.provider} className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 transition hover:bg-gray-50">
-                            <div>
-                                <h3 className="font-bold text-lg">{p.provider}</h3>
-                                <p className="text-sm text-gray-500">{p.tier}</p>
-                            </div>
+                    {providers.map((p, i) => (
+                        <React.Fragment key={p.provider}>
+                            {p.group !== providers[i - 1]?.group && (
+                                <div className="px-6 pt-5 pb-2 bg-gray-50/60">
+                                    <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                        {p.group}
+                                    </h3>
+                                </div>
+                            )}
+                            <div className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 transition hover:bg-gray-50">
+                                <div>
+                                    <h3 className="font-bold text-lg">{p.label}</h3>
+                                    <p className="text-sm text-gray-500">{p.tier}</p>
+                                    {p.hint && (
+                                        <p className="text-xs text-gray-400 mt-1">{p.hint}</p>
+                                    )}
+                                </div>
 
-                            <div className="flex items-center gap-4">
-                                {p.isConfigured ? (
-                                    <div className="flex items-center gap-3">
-                                        <span className="flex items-center text-sm font-medium text-green-700 bg-green-100 px-3 py-1 rounded-full">
-                                            <Check className="w-4 h-4 mr-1" /> Connected
-                                        </span>
+                                <div className="flex items-center gap-4">
+                                    {p.isConfigured ? (
+                                        <div className="flex items-center gap-3">
+                                            <span className="flex items-center text-sm font-medium text-green-700 bg-green-100 px-3 py-1 rounded-full">
+                                                <Check className="w-4 h-4 mr-1" /> Connected
+                                            </span>
+                                            <button
+                                                onClick={() => handleDisconnect(p.provider)}
+                                                className="text-sm text-red-600 hover:text-red-700 font-medium"
+                                            >
+                                                Disconnect
+                                            </button>
+                                        </div>
+                                    ) : (
                                         <button
-                                            onClick={() => handleDisconnect(p.provider)}
-                                            className="text-sm text-red-600 hover:text-red-700 font-medium"
+                                            onClick={() => handleConnect(p.provider)}
+                                            className="bg-zinc-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-zinc-800 transition"
                                         >
-                                            Disconnect
+                                            Connect
                                         </button>
-                                    </div>
-                                ) : (
-                                    <button
-                                        onClick={() => handleConnect(p.provider)}
-                                        className="bg-zinc-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-zinc-800 transition"
-                                    >
-                                        Connect
-                                    </button>
-                                )}
+                                    )}
+                                </div>
                             </div>
-                        </div>
+                        </React.Fragment>
                     ))}
                 </div>
             </div>
@@ -201,7 +247,7 @@ export default function ModelManager() {
                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
                     <div className="bg-surface rounded-xl shadow-xl w-full max-w-md overflow-hidden">
                         <div className="bg-gray-50 px-6 py-4 border-b border-gray-200 flex justify-between items-center">
-                            <h3 className="font-bold text-lg">Connect {activeProvider}</h3>
+                            <h3 className="font-bold text-lg">Connect {providers.find(p => p.provider === activeProvider)?.label ?? activeProvider}</h3>
                             <button onClick={() => setActiveProvider(null)} className="text-gray-400 hover:text-gray-600">
                                 <X className="w-5 h-5" />
                             </button>
@@ -211,21 +257,24 @@ export default function ModelManager() {
                             {!providers.find(p => p.provider === activeProvider)?.isLocal && (
                                 <div className="space-y-2">
                                     <label className="block text-sm font-medium text-gray-700">
-                                        API Key
+                                        {providers.find(p => p.provider === activeProvider)?.fieldKind === 'text' ? 'Value' : 'API Key'}
                                     </label>
                                     <div className="relative">
                                         <Key className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                                         <input
-                                            type="password"
+                                            type={providers.find(p => p.provider === activeProvider)?.fieldKind === 'text' ? 'text' : 'password'}
                                             required
                                             value={apiKeyInput}
                                             onChange={(e) => setApiKeyInput(e.target.value)}
                                             className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-                                            placeholder={`Enter your ${activeProvider} key...`}
+                                            placeholder={`Enter your ${providers.find(p => p.provider === activeProvider)?.label ?? activeProvider}...`}
                                         />
                                     </div>
                                     <p className="text-xs text-gray-500 flex items-center gap-1 mt-2">
-                                        <Shield className="w-3 h-3" /> Key will be encrypted and stored securely.
+                                        <Shield className="w-3 h-3" />
+                                        {providers.find(p => p.provider === activeProvider)?.fieldKind === 'text'
+                                            ? 'Stored encrypted with the rest of your vault entries.'
+                                            : 'Key will be encrypted and stored securely.'}
                                     </p>
                                 </div>
                             )}
