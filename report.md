@@ -172,3 +172,21 @@ This closes the W2 follow-up ("brand-swap hardcoded AiCRM in OnboardingTour/Cowo
 - **Verified** `npx eslint src/components/ModelManager.tsx` clean + `npx tsc --noEmit` clean (exit 0 both).
 - **UNVERIFIED this pass:** live render of the new rows. The standalone server (PID 70496) still serves the prior build; rebuild needed for a live check. No version bump — wiring follow-up to v0.14.77.
 - Next: rebuild standalone + live-verify the vault rows when cheap. Live sends remain BLOCKED-ON-ROBERT (credentials).
+
+
+## Cycle 2026-12-22 (late tick) - vault delivery-rows LIVE-VERIFY + fresh build
+
+DELTA: closed the last UNVERIFIED label on `c500c4a`. Fresh build + standalone restart + Playwright live verify of the ModelManager vault delivery rows, incl. a reversible save/delete roundtrip. README copy-current updated in the same pass (KEEP COPY CURRENT).
+
+Verified this pass:
+- `npm run build` GREEN (`Compiled successfully`, 75/75 static pages, standalone produced) - `build-vaultverify.log`. Warnings only, not build blockers.
+- Standalone server UP on :3010 (npm start, child of PID 65436, listener PID 84400), health 200 OK. NOTE: the earlier ~2h `uptimeSeconds` reading was just the gap since launch (local 5:26 PM EST = 22:26 UTC), not a stale server - confirmed via Win32_Process start times. Fresh build is what is being served.
+- ModelManager vault delivery rows RENDER LIVE (previously UNVERIFIED). Mount point found: `AI & Automation → Models` tab (`id: 'models'` in DashboardShell.tsx:326). NOT the `Vault` tab - that one renders `src/components/Vault.tsx` (`Secure Vault`, per-brokerage `Secret` model with categories). Two distinct surfaces; the earlier grep that pointed at `id: 'vault'` was wrong.
+- Group subheadings render: `AI models` + `Delivery`. All 4 delivery rows render with the designed labels + hints: Resend (email) / Twilio Account SID / Twilio Auth Token / Twilio From Number.
+- `fieldKind` branches BOTH verified live in the key-entry modal: Twilio From Number → `type=`"text"`, label `"Value"`, heading `Connect Twilio From Number`; Resend (email) → `type=`"password"`, label `"API Key"`, heading `Connect Resend (email)`.
+- Storage key ≠ display label LIVE-PROVEN end to end (reversible QA write on the local dev DB, test value `TEST-KEY-NOT-REAL-verify-only`, deleted after): `POST /api/vault` request body was exactly `{"provider":"resend","key":"TEST-KEY-NOT-REAL-verify-only"}` → 201 Created; row flipped to Connected/Disconnect; `DELETE /api/vault?provider=resend` → 200 OK; all 4 rows back to Connect (prior state restored). The exact lowercase data key `credentials.ts` consumes is what lands in the DB.
+- Console: 6 errors total, ALL the known-expected `/api/team` 403 (demo `admin` role boundary). ZERO new errors from the vault rows, the modals, or the POST/DELETE path.
+
+Docs (KEEP COPY CURRENT): README.md `What's working` gained a `Vault credential entry UI (live-verified 2026-12-22)` bullet. Blocked section unchanged and still accurate - live Resend/Twilio sends stay BLOCKED-ON-ROBERT (real credentials); the QA key above was fake and is deleted.
+
+Status: vault-UI gap-closure is now FULLY verified (static + live). Nothing actionable queued.
