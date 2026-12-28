@@ -38,13 +38,13 @@ Continue the builder loop on `prompt-cycle.txt` v3. Tier-1 focus remains deliver
 
 ---
 
-## [2026-12-18] Builder loop cycle — One UI doctrine sync + JWT test flake
+## [2026-12-18] Builder loop cycle ï¿½ One UI doctrine sync + JWT test flake
 
 ### Verified deltas
 
 | Item | Status | Evidence |
 |---|---|---|
-| One UI audit of source | verified | No Simple/Advanced mode switch in src/ (only comments). DashboardShell already exposes all 27 tabs on one surface — organizing, not hiding. |
+| One UI audit of source | verified | No Simple/Advanced mode switch in src/ (only comments). DashboardShell already exposes all 27 tabs on one surface ï¿½ organizing, not hiding. |
 | TODO.md Advanced-toggle doctrine replaced | verified | Now cites Robert's Dec 18 FINAL 22:41 One UI by Default. |
 | ROADMAP.md same doctrine replaced | verified | Same ruling; differentiators are tabs/sections, not a second mode. |
 | JWT tamper test flake root-caused | verified | Base64url last char of a 32-byte HMAC carries 2 significant bits; A?B can decode to identical signature bytes, so the "tampered" token sometimes verifies. Test bug, not a security hole (jwt.ts verify path is sound). |
@@ -53,16 +53,16 @@ Continue the builder loop on `prompt-cycle.txt` v3. Tier-1 focus remains deliver
 
 ### Blocked (on Robert)
 
-- SMS/Email delivery providers (src/lib/delivery/{resend,twilio}.ts) — need Resend/Twilio credentials. This remains the only gap between the campaign scheduler and real sends.
+- SMS/Email delivery providers (src/lib/delivery/{resend,twilio}.ts) ï¿½ need Resend/Twilio credentials. This remains the only gap between the campaign scheduler and real sends.
 
 ### Not done this cycle (honest)
 
-- No CDP/Muse.ai browser sweep this tick — doc/test hygiene only, no UI surface change to audit live. Next cycle that ships UI must run the dual-agent QA.
+- No CDP/Muse.ai browser sweep this tick ï¿½ doc/test hygiene only, no UI surface change to audit live. Next cycle that ships UI must run the dual-agent QA.
 - Prototype SPA in public/ still awaiting owner disposition (TODO).
 
 ---
 
-## [2026-12-18] Builder loop cycle — delivery providers wired (Resend/Twilio)
+## [2026-12-18] Builder loop cycle ï¿½ delivery providers wired (Resend/Twilio)
 
 ### Verified deltas
 
@@ -72,12 +72,12 @@ Continue the builder loop on `prompt-cycle.txt` v3. Tier-1 focus remains deliver
 | Real Resend/Twilio transports | verified | Replaced dead stubs (zero importers) with HTTP send + console-mock. providers.test.ts covers mock path, live POST, and provider-error (no false success). |
 | mailer.ts shares Resend path | verified | Verify/reset/invite email now sends live when a key exists; SendGrid/SMTP still fail honestly. |
 | Campaign diagnosis honors Vault keys | verified | /api/campaigns/[id]/executions uses hasLiveDelivery() so a Vault-stored key does not raise false DELIVERY_MOCK. Remedy text updated. |
-| .env.example documents credential names | verified | RESEND_API_KEY, EMAIL_FROM, TWILIO_* — names only, no values. |
+| .env.example documents credential names | verified | RESEND_API_KEY, EMAIL_FROM, TWILIO_* ï¿½ names only, no values. |
 | Full suite | verified | **271/271** tests, 	sc --noEmit clean, eslint 0 errors on touched files. |
 
 ### Blocked (on Robert)
 
-- Actual provider keys (Resend + Twilio). Code path is ready; values go in Vault or server env — never in the repo.
+- Actual provider keys (Resend + Twilio). Code path is ready; values go in Vault or server env ï¿½ never in the repo.
 
 ### Claims discipline note
 
@@ -85,7 +85,7 @@ Live send to Resend/Twilio was **not** exercised against the real APIs this pass
 
 ---
 
-## [2026-12-19] Builder loop cycle — build unblocked + dual-agent QA sweep
+## [2026-12-19] Builder loop cycle ï¿½ build unblocked + dual-agent QA sweep
 
 ### Verified deltas
 
@@ -105,8 +105,8 @@ Live send to Resend/Twilio was **not** exercised against the real APIs this pass
 
 | Severity | Finding | Classification |
 |---|---|---|
-| P0 | none | — |
-| P1 | none | — |
+| P0 | none | ï¿½ |
+| P1 | none | ï¿½ |
 | P2 | `/api/team` 403 as admin | Known boundary, not a bug. Record only. |
 | P2 | `/contacts/<fake-uuid>` 404 | Expected for missing record. |
 | P2 | unused-var eslint warnings (5) | Optional cleanup; do not block. |
@@ -122,7 +122,7 @@ Live send to Resend/Twilio was **not** exercised against the real APIs this pass
 
 ---
 
-## [2026-12-19] Builder loop cycle — brand-swap hardcoded AiCRM strings
+## [2026-12-19] Builder loop cycle ï¿½ brand-swap hardcoded AiCRM strings
 
 ### Verified deltas
 
@@ -131,7 +131,7 @@ Live send to Resend/Twilio was **not** exercised against the real APIs this pass
 | `layout.tsx` `<title>` brand-swapped | verified | `generateMetadata` resolves tenant appName via `sessionTenantId()` + `prisma.tenant`, falls back to "AiCRM". |
 | `OnboardingTour.tsx` welcome title brand-swapped | verified | SWR fetches `/api/settings/branding`, substitutes `appName` at render (hooks before early return). |
 | `CoworkDashboard.tsx` placeholder brand-swapped | verified | SWR fetches branding, interpolates `appName` in the input placeholder. |
-| tsc clean | verified | `npx tsc --noEmit --pretty false` — 0 errors. |
+| tsc clean | verified | `npx tsc --noEmit --pretty false` ï¿½ 0 errors. |
 | eslint clean | verified | 0 errors 0 warnings on all three files (fixed a rules-of-hooks violation: `useSWR` was after an early return). |
 | Shipped | verified | Commit `da3f119` pushed `093fb37..da3f119`. |
 
@@ -190,3 +190,42 @@ Verified this pass:
 Docs (KEEP COPY CURRENT): README.md `What's working` gained a `Vault credential entry UI (live-verified 2026-12-22)` bullet. Blocked section unchanged and still accurate - live Resend/Twilio sends stay BLOCKED-ON-ROBERT (real credentials); the QA key above was fake and is deleted.
 
 Status: vault-UI gap-closure is now FULLY verified (static + live). Nothing actionable queued.
+
+---
+
+## [2026-12-28] PROMPT ADOPTION catch-up + sync merge (loop restart)
+
+### 1. GET CAUGHT UP â€” done (verified)
+
+- Read `report.md`, `MEMORY.md`, `TODO.md`, `prompt-cycle.txt`, git log/status. Fleet lane `bobbi-system\fleet\aicrm` consulted for loop state.
+- **Gap since last run:** last recorded cycle was **2026-12-22 late tick** (vault delivery-rows live-verify, `7c2e57e`). Today is **2026-12-28 09:40 EST**. Repo has been quiet the whole gap â€” `git log` shows no commits after `7c2e57e` (2026-12-22 19:51). Loop was down over the gap; `fleet\aicrm\loop.ps1` is live again (started 2026-12-28 09:28:49, PID 102000).
+- **Done:** delivery transports + vault credential UI (static + live verified), brand-swap, JWT flake fix, build unblock, v0.14.77 release, README copy-current.
+- **In flight:** nothing.
+- **Blocked on Robert:** live Resend/Twilio keys (only remaining gap to real sends). Prototype SPA in `public/` still awaiting owner disposition.
+- No pending directives (`fleet\aicrm\directives-pending.txt` is empty).
+
+### 2. SYNC MERGE â€” done (verified)
+
+- `git fetch origin` â†’ `main` == `origin/main` (`7c2e57e`). **Nothing to pull. Nothing to merge.**
+- Uncommitted at catch-up: `catalog.db` + `dev.db` (both **deliberately tracked** per `.gitignore` note â€” local DB state). Committed in this transition so nothing is stranded. Untracked `.hypernexus/`, `.pi/`, `.playwright-mcp/`, `archive-z61SLB/` are session/runtime artifacts, not project work â€” left as-is.
+- No feature branches of ours pending. Remote `origin/jules-3434254056450392757-d9850c0f` left alone (not ours to merge without direction).
+- **Conflicts: none.**
+
+### 3. BUILDER LOOP â€” prompt identity note
+
+- The catch-up prompt names the canonical builder prompt as v2 (13,170 B, SHA-256 `eadb1ac0â€¦`). **That descriptor is stale.** `prompt-cycle.txt` on disk is **v3** (13,446 B, SHA-256 `33c2adec2c05d3bdb87b05061deee4af519aa06ceed6b3f7d92422ca3f9f2340`, read-back verified) â€” Robert's Dec 18 **FINAL** ruling 22:41 (One UI by Default), which explicitly supersedes v2 (`4b6f34b` installed it).
+- This is a **stale descriptor in a recurring catch-up prompt**, not a merge conflict and not a rollback order. **Did not overwrite `prompt-cycle.txt`.** Going back to `eadb1ac0` would regress past the FINAL ruling. Fleet copy at `fleet\aicrm\prompt-cycle.txt` also matches v3 (13,446 B).
+- Builder loop continues on **prompt-cycle.txt v3** from the next cycle (per the catch-up prompt's own "from the next cycle" instruction).
+
+### Transition status
+
+| Step | Status |
+|---|---|
+| Caught up | done (verified) |
+| Merged | done (nothing to pull; DB state committed so nothing stranded) |
+| Conflicts | none |
+| Prompt identity | v3 kept (33c2adec); catch-up text still names superseded v2 (eadb1ac0) â€” recorded, not force-resolved |
+
+### Next cycle
+
+Builder loop on `prompt-cycle.txt` v3. Tier-1 remains blocked on Robert (Resend/Twilio keys). Open P2s if a cycle needs real work: BoomTown-style operational reporting (R4/R5), lead scoring (C10) + saved segments (C1), Unified Inbox density verification, HubSpot-style craft pass, prototype-SPA disposition (owner call). Housekeeping note: root `VERSION` file still says `0.14.76` while `VERSION.md`/`package.json` say `0.14.77` â€” fix on the next cycle that touches versioning.
