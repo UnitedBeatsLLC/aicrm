@@ -229,3 +229,46 @@ Status: vault-UI gap-closure is now FULLY verified (static + live). Nothing acti
 ### Next cycle
 
 Builder loop on `prompt-cycle.txt` v3. Tier-1 remains blocked on Robert (Resend/Twilio keys). Open P2s if a cycle needs real work: BoomTown-style operational reporting (R4/R5), lead scoring (C10) + saved segments (C1), Unified Inbox density verification, HubSpot-style craft pass, prototype-SPA disposition (owner call). Housekeeping note: root `VERSION` file still says `0.14.76` while `VERSION.md`/`package.json` say `0.14.77` — fix on the next cycle that touches versioning.
+
+---
+
+## [2026-12-28] Builder cycle — gap extraction + HubSpot craft pass slice
+
+### Gap extraction (honest correction)
+
+TODO.md / ROADMAP.md were **stale**. CHANGELOG + code on disk prove these were already shipped and never checked off:
+
+| Item | Actual status | Evidence |
+|---|---|---|
+| BoomTown R4/R5 operational reporting | **done v0.14.48** | `src/lib/reporting/operational.ts`, `GET /api/insights/accountability`, `AccountabilityCard` on Growth → Accountability |
+| C10 lead scoring | **done v0.14.49** | `src/lib/scoring/lead-score.ts` + 15 tests, `LeadScoreBadge` |
+| C1 saved segments | **done v0.14.50** | `src/lib/segments/criteria.ts`, `/api/segments`, `SavedViewTabs` |
+| R3 attribution / R6 report builder | **wired** | `attribution.ts`, `custom-report.ts` + tabs in `DashboardShell` (`attribution`, `report-builder`) |
+
+Also closed the version drift I flagged last cycle: root `VERSION` was `0.14.76`, now `0.14.77` (matches `VERSION.md` + `package.json`).
+
+### Verified deltas
+
+| Item | Status | Evidence |
+|---|---|---|
+| Empty-state next-action hints (HubSpot craft pass slice) | verified (code) | `contacts/page.tsx` points at **New Contact**; `contacts/[id]/page.tsx` activity points at the note box; `AccountabilityCard` points at task creation. Match existing copy style ("No X yet. Do Y to get Z.") |
+| TODO.md checkboxes corrected | verified | R4/R5, C10, C1 marked done with version cites |
+| ROADMAP.md Phase 3.1 items 3–4 marked done | verified | Craft pass (item 6) annotated as partial 2026-12-28 |
+| `VERSION` drift fixed | verified | Read back: `0.14.77` |
+| `npx tsc --noEmit` | verified | clean (exit 0) |
+| `npx eslint` on 3 touched UI files | verified | 0 errors, 0 warnings |
+| Full unit suite | verified | **271/271 passed** (26 files) |
+
+### Not done this pass (honest)
+
+- No live browser / CDP render of the new empty-state strings. Copy-only change; rebuild + live check folded into the next cycle that ships a UI surface needing QA.
+- Unified Inbox density verification vs FUB still open (needs a measured baseline; competitor account access is the known gate).
+- Rest of the craft pass (icon-button tooltips audit beyond existing coverage, first-run onboarding checklist S8) not started.
+
+### Blocked (on Robert)
+
+- Live Resend/Twilio keys — still the only gap to real sends.
+
+### Next cycle
+
+Either continue the craft pass (tooltips + onboarding checklist S8) or pick up Unified Inbox density measurement once a FUB baseline exists. Do not re-check R4/R5/C10/C1 — they are done.

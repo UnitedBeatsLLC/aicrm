@@ -101,13 +101,16 @@ Priority order:
 2. **[x] kvCORE "how much of your business is automated" dashboard card**
    Done v0.14.47: `src/lib/campaigns/automation-share.ts` (unit-tested) +
    `/api/insights/automation` + Automation Share tab in Growth.
-3. **[P2] BoomTown operational reporting (R4/R5)** — agent accountability / follow-up
-   compliance views.
-4. **[P2] Lead scoring (C10)** and **saved segments (C1)**.
+3. **[x] BoomTown operational reporting (R4/R5)** — done v0.14.48 (agent
+   accountability / follow-up compliance).
+4. **[x] Lead scoring (C10)** — done v0.14.49 — and **[x] saved segments (C1)** —
+   done v0.14.50.
 5. **[P2] Unified Inbox density verification vs FUB** — confirm information density
    parity; adjust layout only where a measured gap exists.
 6. **[P3] HubSpot-style craft pass** — empty states, contextual tooltips, first-run
    onboarding. Not a feature; it is what makes the existing features legible.
+   Partial 2026-12-28: empty-state next-action hints on contacts list, contact
+   detail activity, Accountability card.
 
 **One UI by Default (Robert's Dec 18 FINAL ruling, 22:41 — supersedes the old
 Advanced-toggle doctrine):** default is ONE user interface. The coreconsole-only

@@ -72,9 +72,14 @@
       `computeAutomationShare` (unit-tested) + `/api/insights/automation` +
       Automation Share tab in Growth. Buckets stay honest: completed
       `CampaignExecutionLog` vs completed `Task` only.
-- [ ] **BoomTown-style operational reporting (R4/R5)** — agent accountability and
-      follow-up compliance views.
-- [ ] **Lead scoring (C10)** and **saved segments (C1)**.
+- [x] **BoomTown-style operational reporting (R4/R5)** — done in v0.14.48.
+      `src/lib/reporting/operational.ts` + `GET /api/insights/accountability` +
+      `AccountabilityCard` on the Growth → Accountability tab. Task-only metrics
+      (Task is the only model with `agentId`).
+- [x] **Lead scoring (C10)** — done in v0.14.49. `src/lib/scoring/lead-score.ts`,
+      `LeadScoreBadge` on contacts list + detail Lead panel.
+- [x] **Saved segments (C1)** — done in v0.14.50. `src/lib/segments/criteria.ts`,
+      `GET|POST /api/segments`, `SavedViewTabs` on the contacts list.
 - [ ] **Unified Inbox density verification vs Follow Up Boss** — measure first, then
       adjust only where a real information-density gap exists.
 - [ ] **HubSpot-style craft pass** — empty states, contextual tooltips on icon

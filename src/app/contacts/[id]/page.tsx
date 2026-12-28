@@ -426,7 +426,9 @@ export default function ContactDetailPage() {
             </form>
             <div className="space-y-3">
               {data.activities.length === 0 ? (
-                <p className="text-sm text-gray-400">No activity yet.</p>
+                <p className="text-sm text-gray-400">
+                  No activity yet. Use the note box above to log the first touchpoint.
+                </p>
               ) : (
                 data.activities.map((activity) => (
                   <div key={activity.id} className="flex gap-3">

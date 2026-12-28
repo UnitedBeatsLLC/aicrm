@@ -239,7 +239,9 @@ export default function AccountabilityCard({ days = 30 }: Props) {
           {/* Breakdown by task type */}
           <h3 className="mt-8 text-sm font-semibold text-gray-900">By task type</h3>
           {data.followUp.byType.length === 0 ? (
-            <p className="mt-3 text-sm text-gray-600">No tasks yet.</p>
+            <p className="mt-3 text-sm text-gray-600">
+              No tasks yet. Create a task to start tracking follow-up compliance.
+            </p>
           ) : (
             <div className="mt-3 overflow-x-auto">
               <table className="min-w-full text-sm">

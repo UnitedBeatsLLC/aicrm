@@ -239,7 +239,9 @@ export default function ContactsPage() {
       )}
 
       {filtered.length === 0 && data && (
-        <p className="text-sm text-muted-foreground py-8 text-center">No contacts found.</p>
+        <p className="text-sm text-muted-foreground py-8 text-center">
+          No contacts found. Add one with <strong>New Contact</strong> to start your list.
+        </p>
       )}
 
       <div className="divide-y rounded-lg border">
