@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.14.78 - 2026-12-28
+
+### Added (S8 - Onboarding / setup checklist)
+- `src/lib/onboarding/checklist.ts`: pure compute `computeSetupChecklist(facts)` -> {steps, completed, total, complete}. Five derived-view steps (contacts / task / property / automation / email) — each a count/presence check against a real Prisma model; no stored onboarding state to desync. Automation is workflow OR campaign. Email is Resend key presence-only (a configured key does not prove a send).
+- `src/lib/onboarding/checklist.test.ts`: 6 unit tests.
+- API `GET /api/onboarding/checklist` (`requireBrokerageSession` + `sessionTenantId`). Scoping: Contact/Workflow/Campaign on `tenantId`; Task on `agent.brokerageId`; Property on `brokerageId`. `resolveResendApiKey()` for the email step.
+- `SetupChecklistCard.tsx`: Launchpad-style card with progress bar, 5-step list, `onNavigate` tab jumps, refresh button. Mounted as DashboardShell tab `setup-checklist` (Help section, before Tour). `PanelProps` gains optional `onNavigate`.
+- PARITY.md S8 was "Absent entirely" — closed by this release.
+
 ## v0.14.77 - 2026-12-18
 
 ### Changed

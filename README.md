@@ -4,9 +4,9 @@ A multi-tenant, agentic CRM built for real estate professionals. Contacts, prope
 
 ## Status
 
-**Active development.** Version **0.14.77** (per `VERSION.md`, `package.json`, and `CHANGELOG.md` — the three agree). Last commit 2026-12-19 (`72ca644`, on `main`, in sync with `origin/main`).
+**Active development.** Version **0.14.78** (per `VERSION.md`, `package.json`, and `CHANGELOG.md` — the three agree). Last commit 2026-12-28 (on `main`).
 
-Recent verified work (Dec 2026): the v0.14.64–0.14.77 parity and platform cycle — L1–L6 parity features (listings, calculators, offers, transactions, documents, reminders), W1–W3 white-label (custom domain, branded app shell, snapshots/provisioning), the W4 permissions system, real Resend/Twilio delivery transports with vault-backed credentials, One UI by Default (Robert's Dec 18 2026 ruling), and the brand-swap follow-up. See `CHANGELOG.md` for the full record.
+Recent verified work (Dec 2026): the v0.14.64–0.14.78 parity and platform cycle — L1–L6 parity features (listings, calculators, offers, transactions, documents, reminders), W1–W3 white-label (custom domain, branded app shell, snapshots/provisioning), the W4 permissions system, real Resend/Twilio delivery transports with vault-backed credentials, One UI by Default (Robert's Dec 18 2026 ruling), the brand-swap follow-up, and the S8 setup checklist (Launchpad card, five derived-view steps). See `CHANGELOG.md` for the full record.
 
 ## What it does
 
@@ -47,7 +47,7 @@ Next.js 15 (App Router) + React 19 + TypeScript + Tailwind v4; Prisma 7 (libSQL 
 Verified in this repo (checked against tests, build, or live traffic — not just changelog claims):
 
 - **CRM core** (contacts, properties, tasks, leads), the **HyperNexus command/workflow/MCP layer**, the **theme system** (light/dark + 6 accent palettes), and the **social studio** are implemented.
-- **Parity + platform cycle v0.14.64–0.14.77** shipped: L1–L6 parity features (listings, calculators, offers, transactions, documents, reminders), W1–W3 white-label (custom domain, branded app shell, snapshots/provisioning), and the **W4 permissions system**. Full test suite **271/271 green**; `tsc --noEmit` and `eslint` clean after the last commit.
+- **Parity + platform cycle v0.14.64–0.14.78** shipped: L1–L6 parity features (listings, calculators, offers, transactions, documents, reminders), W1–W3 white-label (custom domain, branded app shell, snapshots/provisioning), the **W4 permissions system**, and the **S8 setup checklist** (Help → Setup Checklist tab; five derived-view steps with tab jumps). Full test suite **277/277 green**; `tsc --noEmit` and `eslint` clean after the last commit.
 - **Delivery transports are real, not stubs:** Resend/Twilio HTTP clients with vault-backed credential resolution (`src/lib/delivery/`), committed `3b96dac`. See 'Blocked' below.
 - **Vault credential entry UI (live-verified 2026-12-22):** ModelManager exposes the Resend/Twilio delivery rows alongside the AI model keys, grouped under a Delivery heading. Verified via Playwright against the standalone build: masked API-key fields vs. a visible phone-number field for the Twilio from-number, and a full save → connected → delete roundtrip against `/api/vault` whose POST body carried the exact storage key `provider` = `resend`.
 - **One UI by Default** (Robert's Dec 18 2026 ruling): single visible surface; source complies (no Simple/Advanced mode switch in `src/`); doctrine docs updated `d797688`.

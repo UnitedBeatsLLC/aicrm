@@ -50,7 +50,15 @@ import BrandChrome from '@/components/BrandChrome';
  */
 
 /** Props every panel receives. See the render site for why `tenantId` is always sent. */
-type PanelProps = { tenantId: string };
+type PanelProps = {
+  tenantId: string;
+  /**
+   * Optional cross-tab jump. The setup checklist (S8) is the only panel that
+   * needs it: each step deep-links to the tab that completes it. Panels that
+   * ignore it keep working — the prop is optional on purpose.
+   */
+  onNavigate?: (tabId: string) => void;
+};
 
 /**
  * Every panel here is code-split, so the slot holds a lazy component rather than a
@@ -133,6 +141,7 @@ const ApprovalQueueAdapter = lazy(() => import('./adapters/ApprovalQueueAdapter'
 const HelpChatAdapter = lazy(() => import('./adapters/HelpChatAdapter'));
 // Help & Onboarding
 const HelpCenterAdapter = lazy(() => import('./adapters/HelpCenterAdapter'));
+const SetupChecklistCard = lazy(() => import('@/components/SetupChecklistCard'));
 const UserGuide = lazy(() => import('@/components/UserGuide'));
 const OnboardingTourAdapter = lazy(() => import('./adapters/OnboardingTourAdapter'));
 const HyperNexusGuide = lazy(() => import('@/components/HyperNexusGuide'));
@@ -458,6 +467,13 @@ const SECTIONS: Section[] = [
         component: UserGuide,
       },
       {
+        id: 'setup-checklist',
+        label: 'Setup Checklist',
+        description:
+          'Five steps to first value, each checked against your real data. Click an incomplete step to jump straight to the tab that finishes it.',
+        component: SetupChecklistCard,
+      },
+      {
         id: 'tour',
         label: 'Onboarding Tour',
         description: 'Step-by-step walkthrough for a new user, replayable at any time.',
@@ -589,7 +605,7 @@ export default function DashboardShell({ tenantId }: { tenantId: string }) {
                 {/* tenantId is passed to every panel. Components that do not accept a
                     prop simply ignore it; those that scope queries by tenant receive the
                     verified tenant from the server page, never a hardcoded placeholder. */}
-                <Panel {...{ tenantId }} />
+                <Panel {...{ tenantId, onNavigate: open }} />
               </Suspense>
             </div>
           );
