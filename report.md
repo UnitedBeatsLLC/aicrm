@@ -272,3 +272,53 @@ Also closed the version drift I flagged last cycle: root `VERSION` was `0.14.76`
 ### Next cycle
 
 Either continue the craft pass (tooltips + onboarding checklist S8) or pick up Unified Inbox density measurement once a FUB baseline exists. Do not re-check R4/R5/C10/C1 — they are done.
+
+## Builder cycle 2026-12-28 cycle 2 - S8 setup checklist SHIPPED
+
+- DELTA: v0.14.78 commit dc7c800 (pushed). Closes PARITY.md S8.
+- Files: src/lib/onboarding/checklist.ts + 6 unit tests, GET /api/onboarding/checklist, SetupChecklistCard, DashboardShell tab setup-checklist (Help, before Tour) with onNavigate jumps.
+- VERIFIED: vitest 277/277 (2026-12-28), tsc --noEmit clean, eslint clean on touched files.
+- UNVERIFIED: live render of the new tab and cycle-1 empty-state strings. next build hangs at init (webpack, after banner, 0 cache writes, ~200s CPU over 2h). Suspect parent pnpm-workspace.yaml root detection. Turbopack (turbopack.root pinned) not yet tried.
+- Next: turbopack build -> restart standalone -> Playwright/qa-audit live-verify.
+- Blocked-on: none (build hang is local diagnosis work).
+
+---
+
+## [2026-12-29 22:42 EST] PROMPT ADOPTION v2 catch-up + sync merge (fleet restart)
+
+### 1. GET CAUGHT UP — done (verified)
+
+- Read `report.md` (this log), `MEMORY.md`, `prompt-cycle.txt`, git log/status/fetch, fleet lane `bobbi-system\fleet\aicrm` (loop.ps1, prompt files, directives).
+- **Gap since last run:** last recorded cycle was **2026-12-28 cycle 2** (S8 setup checklist, `dc7c800`). Now **2026-12-29 22:42 EST**. Repo quiet across the gap — no commits after `dc7c800`. Whole fleet's `loop.ps1` set restarted **2026-12-29 22:32** (aicrm lane PID 46040 live). `caught-up.done` absent at restart, so the lane re-fired its catch-up prompt — this run.
+- **Done:** v0.14.78 S8 setup checklist (`dc7c800` pushed, closes PARITY.md S8); gap extraction + HubSpot craft-pass empty-state slice (v0.14.77 era); TODO/ROADMAP stale items corrected; VERSION drift closed — `VERSION` / `VERSION.md` / `package.json` all read **0.14.78** now (read-back verified).
+- **In flight:** only the cycle-2 report entry itself (uncommitted at catch-up; committed in this transition).
+- **Blocked on Robert:** live Resend/Twilio keys (only gap to real sends); prototype SPA in `public/` disposition (owner call).
+- No pending directives (`directives-pending.txt` empty).
+
+### 2. SYNC MERGE — done (verified)
+
+- `git fetch origin` → `main` == `origin/main` (`dc7c800`). **Nothing to pull. Nothing to merge.**
+- Committed in this transition: `report.md` (cycle-2 S8 entry + this transition record) — that is the whole ready set. Pushed with this commit.
+- Untracked left as-is (session/runtime artifacts, not project work, per the 2026-12-28 precedent): `.hypernexus/`, `.pi/`, `.playwright-mcp/`, `archive-z61SLB/` (contains a 32 MB `crush_1.1.0_Windows_x86_64.zip` download — not repo material), `commit-msg.tmp` (leftover commit-message scratch from `dc7c800`, content already in git log).
+- No feature branches of ours pending. Remote `origin/jules-3434254056450392757-d9850c0f` left alone (not ours to merge without direction).
+- **Conflicts: none.**
+
+### 3. BUILDER LOOP — prompt identity note (same stale descriptor as 2026-12-28)
+
+- The catch-up text again names the canonical builder prompt as v2 (13,170 B, SHA-256 `eadb1ac0…`). **That descriptor is stale** — it is the lane's `prompt-catchup.txt`, written for the Dec 18 v2 adoption and never refreshed. `prompt-cycle.txt` on disk is **v3** (13,446 B, SHA-256 `33c2adec2c05d3bdb87b05061deee4af519aa06ceed6b3f7d92422ca3f9f2340`, hash read-back verified tonight) — Robert's Dec 18 **FINAL** ruling 22:41 (One UI by Default), which explicitly supersedes v2. Lane copy `fleet\aicrm\prompt-cycle.txt` also v3 (hash match).
+- **Did not overwrite `prompt-cycle.txt`.** Going back to `eadb1ac0` would regress past the FINAL ruling. Not a merge conflict, not a rollback order — **recorded, not force-resolved.**
+- Recurrence mechanism (for the owner): every fleet restart clears `caught-up.done`, so the next tick replays `prompt-catchup.txt` and re-asserts the stale v2 descriptor. Owner may want to retire/refresh that file (or the v2 line in it) so the descriptor stops recurring — left untouched pending Robert's word.
+- Builder loop continues on **prompt-cycle.txt v3** from the next cycle (per the catch-up prompt's own "from the next cycle" instruction; loop.ps1 will fire it — `caught-up.done` gets set when this run returns).
+
+### Transition status
+
+| Step | Status |
+|---|---|
+| Caught up | done (verified — report, memory, git, lane state) |
+| Merged | done (nothing to pull; report.md committed + pushed so nothing stranded) |
+| Conflicts | none |
+| Prompt identity | v3 kept (33c2adec); catch-up text still names superseded v2 (eadb1ac0) — recorded, not force-resolved |
+
+### Next cycle
+
+Builder loop on `prompt-cycle.txt` v3. Queued work (from cycle 2): **turbopack build** (`turbopack.root` pinned) → restart standalone → **Playwright / qa-audit live-verify** of the S8 setup-checklist tab and cycle-1 empty-state strings (both still UNVERIFIED live; `next build` webpack hangs at init — turbopack not yet tried). Then Tier-2/3: Unified Inbox density vs FUB (needs a measured baseline — competitor account access is the gate), tooltips audit, prototype-SPA disposition (owner call). Tier-1 stays blocked on Robert (Resend/Twilio keys). Do not re-check R4/R5/C10/C1 — done.
