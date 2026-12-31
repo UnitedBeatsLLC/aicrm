@@ -27,6 +27,7 @@ function safeSecretEqual(provided: string, expected: string): boolean {
 export async function POST(request: NextRequest) {
   try {
     const secret = process.env.MLS_WEBHOOK_SECRET;
+    let scopedBrokerageId: string | undefined;
     if (secret) {
       const provided = request.headers.get('x-mls-secret');
       if (!provided || !safeSecretEqual(provided, secret)) {
@@ -37,6 +38,7 @@ export async function POST(request: NextRequest) {
       // brokerage users with property update permission rather than accepting anonymous writes.
       const auth = await requirePermission('properties', 'update');
       if (auth instanceof NextResponse) return auth;
+      scopedBrokerageId = auth.session.brokerageId;
     }
 
     let body: unknown;
@@ -70,7 +72,11 @@ export async function POST(request: NextRequest) {
     let resolvedPropertyId = propertyId;
     if (!resolvedPropertyId && address) {
       const match = await prisma.property.findFirst({
-        where: city ? { address: { contains: address }, city: { contains: city } } : { address: { contains: address } },
+        where: {
+          ...(scopedBrokerageId ? { brokerageId: scopedBrokerageId } : {}),
+          address: { contains: address },
+          ...(city ? { city: { contains: city } } : {}),
+        },
         select: { id: true },
       });
       resolvedPropertyId = match?.id;
@@ -93,6 +99,7 @@ export async function POST(request: NextRequest) {
     const result = await applyListingStatusChange({
       propertyId: resolvedPropertyId,
       mlsNumber: mlsNumber || undefined,
+      brokerageId: scopedBrokerageId,
       newRawStatus: status,
       source,
       rawPayload: payload,

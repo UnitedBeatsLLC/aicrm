@@ -73,7 +73,7 @@ export async function POST(req: Request) {
         // Example logic for UPDATE_STAGE — scoped strictly to this tenant.
         if (action.type === "UPDATE_STAGE" && typeof payloadObj.contactId === "string" && payloadObj.contactId.trim()) {
           const config = action.config as { stage?: unknown } | null;
-          if (config && typeof config.stage === "string" && config.stage.trim()) {
+          if (config && typeof config.stage === "string" && config.stage.trim() && config.stage.trim().length <= 100) {
             const contactId = payloadObj.contactId.trim();
             const contact = await prisma.contact.findFirst({
               where: { id: contactId, tenantId },
