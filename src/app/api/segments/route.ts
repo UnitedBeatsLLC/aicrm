@@ -18,8 +18,14 @@ export async function GET() {
     if (auth instanceof NextResponse) return auth;
     const session = auth.session;
 
+    // Guard against Prisma dropping `agentId: undefined` from the where clause
+    // and returning every agent's segments across tenants.
+    if (!session.agentId) {
+      return NextResponse.json({ segments: [] });
+    }
+
     const segments = await prisma.segment.findMany({
-      where: { agentId: session.agentId! },
+      where: { agentId: session.agentId },
       orderBy: { createdAt: 'asc' },
     });
 
@@ -43,6 +49,13 @@ export async function POST(request: NextRequest) {
     const auth = await requirePermission('segments', 'create');
     if (auth instanceof NextResponse) return auth;
     const session = auth.session;
+
+    if (!session.agentId) {
+      return NextResponse.json(
+        { error: 'An agent profile is required to save segments' },
+        { status: 400 }
+      );
+    }
 
     let body: unknown;
     try {
