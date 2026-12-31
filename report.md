@@ -365,3 +365,31 @@ Builder loop on `prompt-cycle.txt` v3. Queued work (from cycle 2): **turbopack b
 | Merged | done (main == origin/main 0e490c5; transition record committed + pushed) |
 | Conflicts | none |
 | Prompt identity | v3 kept (33c2adec, 13,446 B); catch-up replay still names superseded v2 (eadb1ac0, 13,170 B) - recorded, not force-resolved |
+---
+
+## [2026-12-31 12:31 EST] Builder Loop Cycle 1 (v3 prompt-cycle.txt) - HubSpot craft pass & orphan cleanup
+
+### Verified deltas
+
+- **Orphan cleanup (verified 2026-12-31):** Terminated confirmed project-specific orphan PID `43656` (`node.exe node_modules\next\dist\bin\next build --turbopack`, Win32 PEB CWD `C:\Users\hyper\workspace\coreconsole\`) via `taskkill /PID 43656 /F` -> `PID 43656 TERMINATED OK`.
+- **Primary item - HubSpot craft pass / Zero-Ambiguity Affordances (`d1c3913`, pushed `6b6f3fc..d1c3913`):** 21 files changed (+181 / -59).
+  - Added contextual `title` and `aria-label` (plus disabled-state hints where applicable) to all icon-only buttons across `src/app/contacts/[id]/page.tsx`, `AssistantPanel.tsx`, `ColorWheel.tsx`, `ContactList.tsx`, `DirectMailCard.tsx`, `HelpCenter.tsx`, `HelpChat.tsx`, `HyperNexusDashboard.tsx`, `ModelManager.tsx`, `OnboardingTour.tsx`, `PropertyManager.tsx`, `ReminderRulesCard.tsx`, `SavedViewTabs.tsx`, `SwarmConsole.tsx`, `TaskManager.tsx`, `TeamManager.tsx`, `Vault.tsx`, and `WorkflowBuilder.tsx`.
+  - Replaced dead silent no-op `MoreHorizontal` button on `ContactManager.tsx` landing table (`CRM Core -> Contacts`) with working `Link` to `/contacts/[id]` (plus clickable contact name), filter-aware empty-state copy, and `aria-label` attributes on filters/inputs.
+  - Updated stale delivery-providers section in `DEPLOY.md:61-73` to reflect real Resend/Twilio HTTP transports + Vault credential keys (v0.14.77) and refreshed `README.md` status line (version kept at `0.14.78`).
+- **Verifiers (2026-12-31):**
+  - `npx tsc --noEmit` -> PASS (0 errors).
+  - `npx eslint src` -> PASS (0 errors, 15 pre-existing warnings, 0 new).
+  - `npx vitest run` -> PASS (27/27 test files, 277/277 tests in 7.91s).
+  - Automated brace-aware JSX audit across `src/` -> 0 genuine icon-only buttons missing `title` or `aria-label`.
+  - `git --no-optional-locks rev-list --left-right --count main...origin/main` -> `0	0` at `d1c3913`.
+- **Unverified live / environment notes:**
+  - Live browser render of S8 setup-checklist tab (`dc7c800`) and this craft pass (`d1c3913`) remains **UNVERIFIED** live (`:3010` standalone PID `84400` serves 2026-12-22 pre-S8 artifact; Edge CDP `:9222` refused `WinError 10061`; `next build` budget remains spent pending a new hypothesis after lock-contention was refuted).
+  - Remaining dead no-op buttons identified in static audit (queued for next cycle): `SegmentsPage.tsx` (static mockup despite shipped `/api/segments`, 2 dead buttons) and `CoworkDashboard.tsx` (8 dead buttons).
+
+### Next cycle
+
+Wire `SegmentsPage.tsx` to the shipped `/api/segments` API and criteria engine (replacing the static mockup and its two dead buttons), then address dead controls in `CoworkDashboard.tsx`.
+
+### Blockers
+
+- Live Resend/Twilio API keys (Robert); prototype SPA in `public/` disposition (owner call); M4 reputation/reviews credentials (Robert); Edge CDP `:9222` closed and standalone rebuild blocked on fresh build hypothesis.
