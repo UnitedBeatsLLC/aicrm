@@ -514,3 +514,17 @@ Replace the `Video coming soon` dead placeholder in `HelpCenter.tsx` and wire or
 - Live browser render: UNVERIFIED (Edge CDP :9222 refused connection on 127.0.0.1, WinError 10061).
 - Fleet-state save: pending immediately after report.md push.
 
+
+---
+## Builder Loop Cycle 7 - 2026-12-31T18:15Z (v0.14.78, commit 341e0db)
+
+- Scope: Tier 1 (coreconsole / aicrm only; workspace/aicrm and staging repos untouched). Focus: end-to-end auth lifecycle hardening (validators, /api/auth/* routes, (auth)/* pages, and Sign Out control in BrandChrome), BrandingSettingsCard / /api/settings/branding hardening, and DocumentsCard basePath file-download & status-update fixes.
+- Code delta (17 files, +1112/-257, commit 341e0db, main...origin/main = 0 0, stays v0.14.78):
+  - Pure auth validators (src/lib/auth/validate.ts + validate.test.ts): added normalizeEmail, parseLoginInput, parseRegisterInput, parseForgotPasswordInput, parseResetPasswordInput, parseVerifyEmailInput, safeRedirectPath (blocks open redirects and strips duplicate /aicrm prefix), slugifyBrokerageName, and buildAuthUrl (+8 Vitest unit tests).
+  - Auth API routes (src/app/api/auth/login, register, forgot-password, reset-password, verify-email): strict 400 validation on invalid JSON/non-object/invalid types, trimmed lowercase email lookup, clean URL-safe brokerage slugs + deduplicated brokerage/pipeline setup in register, rate limiting on reset-password and verify-email, anti-enumeration reset messaging, honest 502 reporting on mailer transport failure, expired-token cleanup, and BASE_PATH-aware auth URLs.
+  - Auth UI pages (src/app/(auth)/login, register, forgot-password, reset-password): /login honors safe internal ?redirect= from middleware; /forgot-password checks !res.ok so failures never show 'Password reset link sent.'; /reset-password warns when ?token= is missing with manual token fallback, link to /forgot-password, and Back to login link; all 4 pages add htmlFor/id labels, autoComplete, role="alert"/role="status", safe JSON parsing, and Next Link navigation.
+  - Session chrome & secondary cards (BrandChrome.tsx, BrandingSettingsCard.tsx, /api/settings/branding, DocumentsCard.tsx, /api/documents/[id]): added signed-in user display and working Sign Out button (POST /api/auth/logout) in BrandChrome; added object-body guards to PATCH /api/settings/branding and PATCH /api/documents/[id]; hardened BrandingSettingsCard with load error/retry, logo URL validation, and accessible labels; fixed DocumentsCard raw <a href="/api/documents/[id]/file"> basePath bypass via authenticated fetch + Blob download, added !res.ok status-update error reporting, load error/retry, and defensive nullable lastName rendering.
+  - Docs: synced README.md:9 verified-work summary (stays v0.14.78).
+- Verifiers (2026-12-31T18:15Z): RAW_ALERTS=0, PLACEHOLDER_LEAKS=0, DEAD_BUTTONS=0, MISSING_ICON_LABELS_MODIFIED=0 (all 3 auth submit buttons have visible text labels), tsc --noEmit PASS (0 errors), eslint src PASS (0 errors, 0 warnings), vitest run 30/30 files / 311/311 tests passing (auth/validate.test.ts 8/8), git diff --check clean, pushed main...origin/main = 0 0.
+- Live browser render: UNVERIFIED (Edge CDP :9222 unreachable; no-proxy urllib probe timed out on 127.0.0.1:9222).
+- Fleet-state save: recorded immediately after report.md push.
