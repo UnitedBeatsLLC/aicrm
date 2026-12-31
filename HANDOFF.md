@@ -1,38 +1,40 @@
 
 ---
 
-# HANDOFF — 2026-12-31 (Builder Loop Cycles 1–6) — v0.14.78 (`13dee36`)
+# HANDOFF — 2026-12-31 (Builder Loop Cycles 1–7) — v0.14.78 (`ccb0de3`)
 
 Supersedes older session notes below. Read this first on resume.
 
-## Current verified state (2026-12-31T17:19Z)
+## Current verified state (2026-12-31T18:15Z)
 
 - **Repo:** `C:\Users\hyper\workspace\coreconsole` (package `aicrm`; `workspace/aicrm/` untouched).
-- **Git:** `main` at `13dee36` (`main...origin/main` = `0 0`, remote `git@github.com:UnitedBeatsLLC/aicrm.git`), version `v0.14.78` (`VERSION.md`, `package.json`, `CHANGELOG.md` agree).
-- **Runtime:** Local standalone health `http://127.0.0.1:3010/aicrm/api/health` -> `200` (`database: ok`, `schema: ok`). `.next/standalone` predates recent commits (`dc7c800`..`13dee36`); do NOT run blind `next build --turbopack` without first stopping the standalone process tree holding `.next/`.
-- **Automated verification (2026-12-31T17:16Z):** `tsc --noEmit` PASS (`0` errors), `eslint src` PASS (`0` errors, `0` warnings across all of `src/`), `vitest run` PASS (`29/29` files, `303/303` tests), static UI audits `RAW_ALERTS=0`, `PLACEHOLDER_LEAKS=0`, `DEAD_BUTTONS=0`, `MISSING_ICON_LABELS_ALL=0`, `git diff --check` clean.
-- **Live browser / Edge CDP `:9222`:** **UNVERIFIED** (`msedge.exe` PID `126072` running without listening socket on `:9222`; direct probe to `127.0.0.1:9222` returns `WinError 10061` / Connection Refused. User browser untouched).
+- **Git:** `main` at `ccb0de3` (`main...origin/main` = `0 0`, remote `git@github.com:UnitedBeatsLLC/aicrm.git`), version `v0.14.78` (`VERSION.md`, `package.json`, `CHANGELOG.md` agree).
+- **Runtime:** Local standalone health `http://127.0.0.1:3010/aicrm/api/health` -> `200` (`database: ok`, `schema: ok`). `.next/standalone` predates recent commits (`dc7c800`..`ccb0de3`); do NOT run blind `next build --turbopack` without first stopping the standalone process tree holding `.next/`.
+- **Automated verification (2026-12-31T18:12Z):** `tsc --noEmit` PASS (`0` errors), `eslint src` PASS (`0` errors, `0` warnings across all of `src/`), `vitest run` PASS (`30/30` files, `311/311` tests), static UI audits `RAW_ALERTS=0`, `PLACEHOLDER_LEAKS=0`, `DEAD_BUTTONS=0`, `MISSING_ICON_LABELS_MODIFIED=0`, `git diff --check` clean.
+- **Live browser / Edge CDP `:9222`:** **UNVERIFIED** (`msedge.exe` PID `126072` running without listening socket on `:9222`; no-proxy probe to `127.0.0.1:9222` timed out / refused. User browser untouched).
 
-## Shipped across Builder Loop Cycles 1–6 (all pushed & logged in `report.md` + HyperNexus `[fleet-state]`)
+## Shipped across Builder Loop Cycles 1–7 (all pushed & logged in `report.md` + HyperNexus `[fleet-state]`)
 
 - **Cycle 1 (`6b6f3fc`, `d1c3913`, `e5d08fd`):** Adopted canonical v3 `prompt-cycle.txt`; Zero-Ambiguity Affordances craft pass across 21 files + `DEPLOY.md`/`README.md`.
 - **Cycle 2 (`b40bc43`, `3cd0bec`):** Wired `SegmentsPage.tsx` to `/api/segments` + `/api/contacts`, `CoworkDashboard.tsx` live API wiring, `/api/segments` `!session.agentId` guard, `ApprovalQueue.tsx` hardening.
 - **Cycle 3 (`2872726`, `0ca7136`):** Replaced all 14 raw `alert()` calls across 6 files with inline `role="alert"` banners; hardened `/api/tasks` & `/api/tasks/[id]` `!session.agentId` guards.
 - **Cycle 4 (`88e237c`, `d5ef627`):** Truthful `HelpCenter.tsx` interactive walkthroughs + `OPEN_HELP_EVENT` wiring; `src/lib/contacts/query.ts` + opt-in paginated/filtered `GET /api/contacts` + `isLead` creation + tenant-scoped `/api/contacts/[id]`; reconciled `ContactList.tsx` & `/contacts/[id]/page.tsx`.
 - **Cycle 5 (`18cc97d`, `758e0ee`):** Shared `src/lib/crm/validate.ts` + 11 tests; cross-tenant IDOR/validation hardening on `/api/leads`, `/api/leads/[id]`, `/api/pipelines`, `/api/pipelines/board`, `/api/tasks`, `/api/tasks/[id]`, `/api/contacts/import`, `/api/contacts/export`; rewrote `PipelineBoard.tsx` (inline default-pipeline creation + accessible stage menu) and `TaskManager.tsx` (role-aware delete + inline errors); synced `ContactList.tsx` filtered export & role-aware delete.
-- **Cycle 6 (`7b6579c`, `13dee36`):** Added `parseContactCreate`/`parseContactPatch` in `src/lib/contacts/query.ts` (+5 tests); wired strict validation + `AND`-composed `Contact.stage`/`Lead.stage.name` filtering in `/api/contacts` & `/api/contacts/[id]`; hardened `ContactManager.tsx` (live SWR + `isLead: true` Quick Add Lead + composed filters + tab jumps) and `src/app/contacts/page.tsx` (null-safe `lastName`, real `Tags`/stage display replacing dead `city`/`state`, inline errors, keyboard-accessible rows); polished `/contacts/[id]/page.tsx`; cleared all 10 remaining ESLint warnings across `src/`.
+- **Cycle 6 (`7b6579c`, `13dee36`, `8d27205`):** Added `parseContactCreate`/`parseContactPatch` in `src/lib/contacts/query.ts` (+5 tests); wired strict validation + `AND`-composed `Contact.stage`/`Lead.stage.name` filtering in `/api/contacts` & `/api/contacts/[id]`; hardened `ContactManager.tsx` (live SWR + `isLead: true` Quick Add Lead + composed filters + tab jumps) and `src/app/contacts/page.tsx` (null-safe `lastName`, real `Tags`/stage display replacing dead `city`/`state`, inline errors, keyboard-accessible rows); polished `/contacts/[id]/page.tsx`; cleared all 10 remaining ESLint warnings across `src/`.
+- **Cycle 7 (`341e0db`, `ccb0de3`):** Added `src/lib/auth/validate.ts` + 8 Vitest tests (`normalizeEmail`, strict login/register/forgot-password/reset-password/verify-email parsers, `safeRedirectPath`, `slugifyBrokerageName`, `buildAuthUrl`); hardened all 5 `/api/auth/*` routes (strict 400 validation, rate limiting on reset-password/verify-email, anti-enumeration reset messaging, honest 502 on mailer failure, `/aicrm`-aware auth links); hardened all 4 `(auth)/*` pages (safe `?redirect=` on `/login`, fixed `!res.ok` error reporting on `/forgot-password`, missing-token guidance + manual token fallback + Back to login on `/reset-password`, accessible labels/ARIA/autoComplete/Link); added signed-in user display + working Sign Out button (`POST /api/auth/logout`) in `BrandChrome.tsx`; hardened `/api/settings/branding` & `BrandingSettingsCard.tsx`; fixed `DocumentsCard.tsx` raw `<a href="/api/documents/[id]/file">` basePath bypass via authenticated fetch + Blob download and added `!res.ok` status-update error reporting + object-body guards in `/api/documents/[id]`.
 
-## Non-obvious discoveries (Cycles 4–6)
+## Non-obvious discoveries (Cycles 4–7)
 
 - `session.agentId` stores `Agent.id` (not `User.id`), linked to `Brokerage.id`; `GET /api/auth/me` is callable by any authenticated brokerage session and is the standard client role check via `can()`.
 - `register/route.ts` and `setup-templates/[id]/apply/route.ts` create `Pipeline` rows with `isDefault: false`; pipeline/import queries must fall back to the oldest brokerage pipeline rather than filtering only `isDefault: true`.
 - `DashboardShell.tsx` only mounts lazy panels after `visited.has(tab.id)`; tab jumps from Help Center or ContactManager must use the `onNavigate` prop rather than one-shot window events on unvisited tabs.
-- `Contact` schema has nullable `lastName` and NO `city`/`state`/`notes`/`isLead` columns (`isLead` derives from `leads[0]`, `notes` persist as `Activity` rows).
+- `Contact` schema has nullable `lastName` and NO `city`/`state`/`notes`/`isLead` columns (`isLead` derives from `leads[0]`, `notes` persist as `Activity` rows); `User.name` is also nullable (`String?`), and `User` has no `emailVerified` column.
+- Raw `<a href="/api/...">` links bypass Next.js's `basePath: '/aicrm'` rewrite (just like `window.open('/api/...')` and `new URL(...)`), so authenticated downloads must use `fetch('/api/...')` -> `Blob` object URL or explicit `BASE_PATH`.
 
 ## Remaining blockers & next queued work
 
 - **Blocked on Robert:** live Resend/Twilio API keys (wiring + vault UI shipped; sends stay in mock mode); prototype SPA in `public/` disposition; M4 reputation/reviews credentials; Edge CDP `:9222` port binding for live browser/Muse.ai sweeps.
-- **Next queued (Cycle 7+):** Secondary UI/hardening audit on any remaining untouched panels/auth forms and deeper API/unit test coverage without scope creep.
+- **Next queued (Cycle 8+):** Harden remaining `confirm()` dialogs and unhardened `fetch()` calls across secondary CRM cards (`CampaignManager`, `PropertyManager`, `TeamManager`, `TransactionsCard`, `DirectMailCard`, `ReminderRulesCard`, `SetupTemplatesCard`, `Vault`, `WorkflowBuilder`, `offers/page.tsx`) and resolve the 2 remaining pre-existing icon-only button label gaps (`SegmentsPage.tsx:404`, `ToolCatalog.tsx:69`).
 
 ---
 
