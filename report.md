@@ -480,3 +480,22 @@ Replace the `Video coming soon` dead placeholder in `HelpCenter.tsx` and wire or
 - Unverified live render note: live browser render of `88e237c` against `:3010` remains UNVERIFIED (`.next/standalone` predates `dc7c800`; Edge CDP `:9222` has no listening socket, `WinError 10061`).
 - Next queued work (Cycle 5): Audit remaining API/UI gaps in core CRM workflows (e.g. `/api/leads/[id]` auth/validation, `PipelineBoard.tsx` inline error handling & drag-drop failure recovery, or remaining P2 UI affordance gaps).
 - Blockers: Robert -- live Resend/Twilio API keys (for real sends), prototype `public/` SPA disposition, M4 reputation/reviews credentials; Edge CDP `:9222` debugging port unbound on existing browser process (PID 126072, left untouched).
+
+---
+## Builder Loop Cycle 5 (2026-12-31T16:24Z) - Leads/Pipelines/Tasks/Import Hardening & PipelineBoard/TaskManager UI
+
+- Commit: 18cc97d (v0.14.78, 16 files changed, 1874 insertions, 431 deletions); report commit follows below.
+- Pure validation & CSV helpers: added src/lib/crm/validate.ts and 11 Vitest tests in src/lib/crm/validate.test.ts (lead patch/status, pipeline create/stages, task create/patch/dueDate, UTF-8 BOM + CRLF line splitting, RFC-4180 escaped quotes, pipe/JSON tag parsing, non-negative numeric budget parsing, OWASP CSV formula-injection neutralization preserving plain +1-555 phone numbers).
+- Security & API hardening:
+  - PATCH /api/leads/[id]: verified stageId/pipelineId belong to caller's brokerage (400 on mismatch), synced pipelineId from stageId, validated status/score/notes, wrapped post-commit activity/workflow side effects so committed updates never return false 500s.
+  - GET /api/leads: added optional status/search/limit filters with strict enum validation and eliminated unused session variable.
+  - POST /api/pipelines: added strict name/stage/hex-color validation, duplicate-name 409 guard, and first-pipeline isDefault=true; GET /api/pipelines/board: fixed non-default pipeline fallback, added optional ?pipelineId= selection, and scoped stage.leads strictly to caller tenantId.
+  - POST /api/tasks & GET/PATCH/DELETE /api/tasks/[id]: closed cross-tenant contactId IDOR by verifying contact.tenantId === caller tenantId, verified session.agentId belongs to session.brokerageId, validated dueDate/status/priority/type/title, and scoped GET queries to caller tenant.
+  - POST /api/contacts/import: resolved sessionTenantId() once per request, fixed Windows CRLF + UTF-8 BOM parsing, fixed export-to-import pipe-separated tag round-trip, added stage/notes persistence and default-pipeline fallback. GET /api/contacts/export: neutralized CSV formula injection, added optional search/status filters and charset=utf-8, eliminated unused session variable.
+- UI hardening:
+  - PipelineBoard.tsx: hardened SWR fetcher + role="alert" load/action errors with Retry, added accessible per-card stage selector alongside drag-and-drop, multi-pipeline switcher, and inline default-pipeline creation for admins (eliminating dead "Create one in Settings." copy).
+  - TaskManager.tsx: hardened SWR fetcher + role="alert" errors with Retry and input preservation, added busy states and role-aware create/update/delete controls (agent role gets disabled delete with explicit tooltip).
+  - ContactList.tsx: passed active search/status filters to CSV export and added role-aware delete button state; synced CoworkDashboard.tsx pipeline empty-state copy, src/lib/help.ts FAQ answer, and README.md status.
+- Verifiers (2026-12-31T16:24Z): RAW_ALERTS=0, PLACEHOLDER_LEAKS=0, DEAD_BUTTONS=0, tsc --noEmit PASS (0 errors), eslint src PASS (0 errors, 10 pre-existing warnings, 0 in modified files), vitest run 29/29 files / 298/298 tests passing (validate.test.ts 11/11), git diff --check clean, pushed main...origin/main = 0 0.
+- Live browser render: UNVERIFIED (Edge CDP :9222 still refuses connections on 127.0.0.1 and [::1]).
+- Fleet-state save: pending immediately after report.md push.
