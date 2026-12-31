@@ -499,3 +499,18 @@ Replace the `Video coming soon` dead placeholder in `HelpCenter.tsx` and wire or
 - Verifiers (2026-12-31T16:24Z): RAW_ALERTS=0, PLACEHOLDER_LEAKS=0, DEAD_BUTTONS=0, tsc --noEmit PASS (0 errors), eslint src PASS (0 errors, 10 pre-existing warnings, 0 in modified files), vitest run 29/29 files / 298/298 tests passing (validate.test.ts 11/11), git diff --check clean, pushed main...origin/main = 0 0.
 - Live browser render: UNVERIFIED (Edge CDP :9222 still refuses connections on 127.0.0.1 and [::1]).
 - Fleet-state save: pending immediately after report.md push.
+---
+
+## Builder Loop Cycle 6 - 2026-12-31T17:18Z (v0.14.78, commit 7b6579c)
+
+- Scope: Tier 1 (coreconsole / aicrm only; workspace/aicrm and staging repos untouched). Focus: ContactManager.tsx, src/app/contacts/page.tsx, src/app/contacts/[id]/page.tsx, /api/contacts and /api/contacts/[id] validation/filtering, and clearing all 10 remaining ESLint warnings across src/.
+- Code delta (14 files, +1236/-376, commit 7b6579c, main...origin/main = 0 0, stays v0.14.78):
+  - Shared contact validators (src/lib/contacts/query.ts + query.test.ts): added pure parseContactCreate and parseContactPatch validators (+5 Vitest tests, 15/15 in query.test.ts).
+  - Contact APIs (src/app/api/contacts/route.ts, src/app/api/contacts/[id]/route.ts): strict 400 validation on non-object/invalid create/patch bodies and unknown ?status= values; composed stage/search/status/tag/owner filters with AND matching both Contact.stage and Lead.stage.name; prevented whitespace-only firstName no-ops in PATCH.
+  - Contact UI (src/components/ContactManager.tsx, src/app/contacts/page.tsx, src/app/contacts/[id]/page.tsx): ContactManager switched to live SWR with inline role="alert" error/retry, role-aware Quick Add Lead form (sending isLead: true + phone field), composed search/stage/status/tag filters, null-safe tags/stage display, and Pipeline/CSV jump buttons; /contacts fixed null-safe lastName avatar/display (preventing crash on null lastName), removed dead city/state UI in favor of real Tags and stage display, hardened SWR fetcher/create inline errors with optional lastName + isLead toggle, and added keyboard-accessible rows; /contacts/[id] added status-update busy guard, firstName validation, defensive array guards, and All Contacts navigation links.
+  - Lint hygiene: removed all 10 remaining unused-variable/import ESLint warnings across campaigns routes, hypernexus/workflows/[id], permissions.test.ts, and custom-report.test.ts (0 errors, 0 warnings across all of src/).
+  - Docs: synced README.md:9 verified-work summary (stays v0.14.78).
+- Verifiers (2026-12-31T17:16Z): RAW_ALERTS=0, PLACEHOLDER_LEAKS=0, DEAD_BUTTONS=0, MISSING_ICON_LABELS_ALL=0, tsc --noEmit PASS (0 errors), eslint src PASS (0 errors, 0 warnings), vitest run 29/29 files / 303/303 tests passing (query.test.ts 15/15), git diff --check clean, pushed main...origin/main = 0 0.
+- Live browser render: UNVERIFIED (Edge CDP :9222 refused connection on 127.0.0.1, WinError 10061).
+- Fleet-state save: pending immediately after report.md push.
+
