@@ -12,17 +12,17 @@ import LeadScoreBadge from '@/components/LeadScoreBadge';
 interface ContactDetail {
   id: string;
   firstName: string;
-  lastName: string;
+  lastName: string | null;
   email: string | null;
   phone: string | null;
-  phone2: string | null;
-  address: string | null;
-  city: string | null;
-  state: string | null;
-  zip: string | null;
+  phone2?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  zip?: string | null;
   source: string | null;
-  tags: string | string[];
-  notes: string | null;
+  tags: Array<{ tag?: { name: string; color?: string | null } | null; name?: string }> | string | string[] | null;
+  notes?: string | null;
   isLead: boolean;
   createdAt: string;
   lead?: {
@@ -37,7 +37,7 @@ interface ContactDetail {
     lastContacted: string | null;
     nextFollowUp: string | null;
     updatedAt: string;
-    stage?: { id: string; name: string; color: string } | null;
+    stage?: { id: string; name: string; color: string | null } | null;
     pipeline?: { id: string; name: string } | null;
   } | null;
   activities: { id: string; type: string; description: string; createdAt: string }[];
@@ -87,6 +87,8 @@ export default function ContactDetailPage() {
     firstName: '', lastName: '', email: '', phone: '', notes: '',
   });
   const [newActivity, setNewActivity] = useState('');
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Loading takes priority over not-found: while the first fetch is in flight there
   // is neither data nor an error yet, and that must render a spinner — not a
@@ -128,14 +130,34 @@ export default function ContactDetailPage() {
     );
   }
 
-  const tags: string[] = Array.isArray(data.tags)
-    ? (data.tags as string[])
-    : JSON.parse(data.tags || '[]');
+  const tags: string[] = (() => {
+    const raw = data.tags;
+    if (!raw) return [];
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed)
+          ? parsed
+              .map((t) => (typeof t === 'string' ? t : t?.tag?.name ?? t?.name ?? ''))
+              .filter((s): s is string => typeof s === 'string' && s.trim() !== '')
+          : [];
+      } catch {
+        return raw.trim() ? [raw.trim()] : [];
+      }
+    }
+    if (Array.isArray(raw)) {
+      return raw
+        .map((t) => (typeof t === 'string' ? t : t?.tag?.name ?? t?.name ?? ''))
+        .filter((s): s is string => typeof s === 'string' && s.trim() !== '');
+    }
+    return [];
+  })();
 
   const handleStartEdit = () => {
+    setMutationError(null);
     setForm({
       firstName: data.firstName,
-      lastName: data.lastName,
+      lastName: data.lastName ?? '',
       email: data.email || '',
       phone: data.phone || '',
       notes: data.notes || '',
@@ -145,57 +167,100 @@ export default function ContactDetailPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    setMutationError(null);
     try {
-      await fetch(`/api/contacts/${id}`, {
+      const res = await fetch(`/api/contacts/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim() || null,
+          email: form.email.trim() || null,
+          phone: form.phone.trim() || null,
+          notes: form.notes.trim(),
+        }),
       });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setMutationError((body && typeof body.error === 'string' && body.error) || `Failed to update contact (${res.status})`);
+        return;
+      }
       setEditing(false);
-      mutate();
+      await mutate();
     } catch (err) {
-      console.error('Failed to update contact', err);
+      setMutationError(err instanceof Error ? err.message : 'Network error while updating contact');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newActivity.trim()) return;
+    const trimmed = newActivity.trim();
+    if (!trimmed || saving) return;
+    setSaving(true);
+    setMutationError(null);
     try {
-      await fetch(`/api/contacts/${id}`, {
+      const res = await fetch(`/api/contacts/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes: data.notes ? `${data.notes}\n${newActivity}` : newActivity }),
+        body: JSON.stringify({ notes: trimmed }),
       });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setMutationError((body && typeof body.error === 'string' && body.error) || `Failed to add note (${res.status})`);
+        return;
+      }
       setNewActivity('');
-      mutate();
+      await mutate();
     } catch (err) {
-      console.error('Failed to add note', err);
+      setMutationError(err instanceof Error ? err.message : 'Network error while adding note');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleUpdateStatus = async (status: string) => {
     if (!data.lead) return;
+    setMutationError(null);
     try {
-      await fetch(`/api/leads/${data.lead.id}`, {
+      const res = await fetch(`/api/leads/${data.lead.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
       });
-      mutate();
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setMutationError((body && typeof body.error === 'string' && body.error) || `Failed to update lead status (${res.status})`);
+        return;
+      }
+      await mutate();
     } catch (err) {
-      console.error('Failed to update status', err);
+      setMutationError(err instanceof Error ? err.message : 'Network error while updating lead status');
     }
   };
 
   return (
     <div className="max-w-5xl mx-auto p-6 space-y-6">
       <button
+        type="button"
         onClick={() => router.back()}
+        title="Go back"
         className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900"
       >
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
+
+      {mutationError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {mutationError}
+        </div>
+      )}
 
       {/* Header */}
       <div className="bg-surface rounded-xl border border-gray-200 p-6">
@@ -208,16 +273,22 @@ export default function ContactDetailPage() {
             </div>
             <div>
               <h1 className="text-2xl font-bold text-gray-900">
-                {data.firstName} {data.lastName}
+                {[data.firstName, data.lastName].filter(Boolean).join(' ')}
               </h1>
               <div className="flex items-center gap-2 mt-1 flex-wrap">
                 {data.isLead && data.lead ? (
                   <>
                     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[data.lead.status] || STATUS_COLORS.new}`}>
-                      {data.lead.status.replace('_', ' ')}
+                      {data.lead.status.replace(/_/g, ' ')}
                     </span>
                     {data.lead.stage && (
-                      <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: data.lead.stage.color + '20', color: data.lead.stage.color }}>
+                      <span
+                        className="px-2 py-0.5 rounded-full text-xs font-medium"
+                        style={{
+                          backgroundColor: (data.lead.stage.color || '#2563eb') + '20',
+                          color: data.lead.stage.color || '#2563eb',
+                        }}
+                      >
                         {data.lead.stage.name}
                       </span>
                     )}
@@ -233,7 +304,9 @@ export default function ContactDetailPage() {
           </div>
 
           <button
+            type="button"
             onClick={handleStartEdit}
+            title="Edit contact details"
             className="flex items-center gap-1 px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50"
           >
             <Pencil className="w-4 h-4" /> Edit
@@ -246,14 +319,16 @@ export default function ContactDetailPage() {
             {['new', 'active', 'hot', 'cold', 'closed_won', 'closed_lost'].map((s) => (
               <button
                 key={s}
+                type="button"
                 onClick={() => handleUpdateStatus(s)}
+                title={`Set lead status to ${s.replace(/_/g, ' ')}`}
                 className={`px-3 py-1.5 rounded-full text-xs font-medium border transition ${
                   data.lead?.status === s
                     ? 'bg-blue-600 text-white border-blue-600'
                     : 'border-gray-300 text-gray-600 hover:bg-gray-50'
                 }`}
               >
-                {s.replace('_', ' ')}
+                {s.replace(/_/g, ' ')}
               </button>
             ))}
           </div>
@@ -269,6 +344,7 @@ export default function ContactDetailPage() {
               <input
                 type="text"
                 placeholder="First Name"
+                aria-label="First Name"
                 value={form.firstName}
                 onChange={(e) => setForm({ ...form, firstName: e.target.value })}
                 className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
@@ -276,15 +352,16 @@ export default function ContactDetailPage() {
               />
               <input
                 type="text"
-                placeholder="Last Name"
+                placeholder="Last Name (optional)"
+                aria-label="Last Name"
                 value={form.lastName}
                 onChange={(e) => setForm({ ...form, lastName: e.target.value })}
                 className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
-                required
               />
               <input
                 type="email"
                 placeholder="Email"
+                aria-label="Email"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
@@ -292,13 +369,15 @@ export default function ContactDetailPage() {
               <input
                 type="tel"
                 placeholder="Phone"
+                aria-label="Phone"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
               />
             </div>
             <textarea
-              placeholder="Notes"
+              placeholder="Add a note (saved to Activity)"
+              aria-label="Add a note"
               value={form.notes}
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
@@ -308,15 +387,18 @@ export default function ContactDetailPage() {
               <button
                 type="button"
                 onClick={() => setEditing(false)}
+                title="Cancel editing"
                 className="px-3 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded-lg"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
+                disabled={saving}
+                title={saving ? 'Saving changes...' : 'Save contact changes'}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 disabled:opacity-50"
               >
-                Save
+                {saving ? 'Saving...' : 'Save'}
               </button>
             </div>
           </form>
@@ -420,9 +502,10 @@ export default function ContactDetailPage() {
               />
               <button
                 type="submit"
-                title={newActivity.trim() ? 'Add activity note' : 'Type a note above, then click to save'}
+                disabled={!newActivity.trim() || saving}
+                title={!newActivity.trim() ? 'Type a note above, then click to save' : saving ? 'Saving note...' : 'Add activity note'}
                 aria-label="Add activity note"
-                className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
+                className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 disabled:opacity-50"
               >
                 <Plus className="w-4 h-4" />
               </button>

@@ -9,6 +9,7 @@ import { getSession } from '@/lib/auth/jwt';
 // cross-tenant read this helper exists to prevent.
 import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
+import { buildPaginationMeta, parseContactsQuery } from '@/lib/contacts/query';
 
 // Tenant scoping comes from the authenticated session (resolved through the
 // session's brokerage -> tenant, same chain the HyperNexus engine uses). This
@@ -26,14 +27,8 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
         const url = new URL(request.url);
-        const stageFilter = url.searchParams.get('stage');
-        const tagFilter = url.searchParams.get('tag');
-        // C1 saved-view tabs: owner (mine|unassigned) + priority (Lead hot or
-        // immediate) + free-text search. `mine` needs the session's agentId —
-        // it is never inferred from a client-supplied value.
-        const ownerFilter = url.searchParams.get('owner');
-        const priorityFilter = url.searchParams.get('priority');
-        const searchFilter = url.searchParams.get('search');
+        const parsed = parseContactsQuery(url.searchParams);
+        const { stage: stageFilter, tag: tagFilter, owner: ownerFilter, priority: priorityFilter, search: searchFilter, status: statusFilter } = parsed;
 
         // Smart Filter Segment Logic
         const queryOptions: import("@prisma/client").Prisma.ContactFindManyArgs = {
@@ -50,10 +45,23 @@ export async function GET(request: NextRequest) {
                 // C10: Lead Score + trend on the contacts list. Schema relation is
                 // `leads Lead[]` (0..1 in practice — Lead.contactId is @unique).
                 // computeLeadScore only runs when a Lead row exists.
-                leads: true
+                // Include stage so list views (ContactList) can render real stage pills.
+                leads: {
+                    include: {
+                        stage: true
+                    }
+                },
+                agent: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        email: true
+                    }
+                }
             },
             orderBy: {
-                createdAt: 'desc'
+                [parsed.sort]: parsed.order
             }
         };
 
@@ -91,9 +99,21 @@ export async function GET(request: NextRequest) {
             }
         }
 
-        // C1: Priority = real Lead columns (status hot OR timeline immediate).
-        // Schema-backed and exact server-side — not the C10 computed score.
-        if (priorityFilter === 'true') {
+        // C1: Priority = real Lead columns (status hot OR timeline immediate), optionally
+        // intersected with explicit Lead.status filter (new | active | hot | cold | closed_won | closed_lost).
+        if (priorityFilter && statusFilter) {
+            queryOptions.where = {
+                ...queryOptions.where,
+                leads: {
+                    some: {
+                        AND: [
+                            { OR: [{ status: 'hot' }, { timeline: 'immediate' }] },
+                            { status: statusFilter },
+                        ],
+                    },
+                },
+            };
+        } else if (priorityFilter) {
             queryOptions.where = {
                 ...queryOptions.where,
                 leads: {
@@ -102,14 +122,23 @@ export async function GET(request: NextRequest) {
                     }
                 }
             };
+        } else if (statusFilter) {
+            queryOptions.where = {
+                ...queryOptions.where,
+                leads: {
+                    some: {
+                        status: statusFilter,
+                    },
+                },
+            };
         }
 
         // C1: free-text substring over the columns Contact actually has.
         // name / email / phone. `city` is NOT a Contact column (the list UI reads
         // it from a join/enrichment that this query does not have) — do not
         // invent a where-clause field the schema does not record.
-        if (searchFilter && searchFilter.trim() !== '') {
-            const s = searchFilter.trim();
+        if (searchFilter && searchFilter !== '') {
+            const s = searchFilter;
             queryOptions.where = {
                 ...queryOptions.where,
                 OR: [
@@ -121,12 +150,29 @@ export async function GET(request: NextRequest) {
             };
         }
 
-        const contacts = await prisma.contact.findMany(queryOptions);
+        // Pagination is opt-in: callers passing `page` or `limit` receive bounded rows
+        // plus `pagination` metadata; callers omitting both (SegmentsPage, /contacts,
+        // ContactManager) keep receiving the full matching tenant set.
+        let contacts;
+        let pagination: ReturnType<typeof buildPaginationMeta> | undefined;
+        if (parsed.paginationRequested && parsed.limit != null) {
+            const skip = (parsed.page - 1) * parsed.limit;
+            const take = parsed.limit;
+            const [total, rows] = await Promise.all([
+                prisma.contact.count({ where: queryOptions.where }),
+                prisma.contact.findMany({ ...queryOptions, skip, take }),
+            ]);
+            contacts = rows;
+            pagination = buildPaginationMeta(total, parsed.page, parsed.limit);
+        } else {
+            contacts = await prisma.contact.findMany(queryOptions);
+        }
 
         // C10: attach the computed score/trend so the list column has one source
         // of truth (the pure lib) instead of the legacy manual `Lead.score` int.
         const withScores = contacts.map((c) => {
             const leads = (c as { leads?: Array<{
+                id: string;
                 status: string;
                 timeline: string | null;
                 preApproved: boolean;
@@ -149,15 +195,20 @@ export async function GET(request: NextRequest) {
                 : null;
             return {
                 ...c,
-                // `isLead` is not a schema column — the list UI has always keyed the
-                // Lead badge (and the C10 score chip) on it. Derive it from the
-                // included `leads` relation so the column actually renders.
+                // `isLead` is not a schema column — derive it from the included `leads`
+                // relation so list views render the Lead badge, stage pill, and score.
                 isLead: lead != null,
+                lead,
                 leadScore,
             };
         });
 
-        return NextResponse.json({ contacts: withScores });
+        const effectivePagination =
+            pagination ?? buildPaginationMeta(withScores.length, 1, Math.max(withScores.length, 1));
+        return NextResponse.json({
+            contacts: withScores,
+            pagination: effectivePagination,
+        });
     } catch (error) {
         console.error('Error fetching contacts:', error);
         return NextResponse.json({ error: 'Failed to fetch contacts' }, { status: 500 });
@@ -168,15 +219,16 @@ export async function POST(request: NextRequest) {
     try {
         const auth = await requirePermission('contacts', 'create');
         if (auth instanceof NextResponse) return auth;
+        const { session } = auth;
         let body;
-    try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-    }
-        const { firstName, lastName, email, phone, source, initialTags } = body;
+        try {
+            body = await request.json();
+        } catch {
+            return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+        }
+        const { firstName, lastName, email, phone, source, initialTags, isLead } = body;
 
-        if (!firstName) {
+        if (typeof firstName !== 'string' || !firstName.trim()) {
             return NextResponse.json({ error: 'First name is required' }, { status: 400 });
         }
 
@@ -193,39 +245,69 @@ export async function POST(request: NextRequest) {
 
         if (initialTags && Array.isArray(initialTags) && initialTags.length > 0) {
             tagConnections = {
-                create: initialTags.map(tagName => ({
-                    tag: {
-                        connectOrCreate: {
-                            where: {
-                                tenantId_name: {
+                create: initialTags
+                    .filter((tagName: unknown): tagName is string => typeof tagName === 'string' && tagName.trim() !== '')
+                    .map((tagName: string) => ({
+                        tag: {
+                            connectOrCreate: {
+                                where: {
+                                    tenantId_name: {
+                                        tenantId,
+                                        name: tagName.trim()
+                                    }
+                                },
+                                create: {
                                     tenantId,
-                                    name: tagName
+                                    name: tagName.trim(),
+                                    color: '#3B82F6' // Default blue
                                 }
-                            },
-                            create: {
-                                tenantId,
-                                name: tagName,
-                                color: '#3B82F6' // Default blue
                             }
                         }
-                    }
-                }))
+                    }))
             };
+        }
+
+        const createAsLead = isLead === true;
+        let defaultPipeline: { id: string; stages: Array<{ id: string }> } | null = null;
+        if (createAsLead) {
+            defaultPipeline =
+                (await prisma.pipeline.findFirst({
+                    where: { brokerageId: session.brokerageId, isDefault: true },
+                    include: { stages: { orderBy: { order: 'asc' }, take: 1 } },
+                })) ??
+                (await prisma.pipeline.findFirst({
+                    where: { brokerageId: session.brokerageId },
+                    orderBy: { createdAt: 'asc' },
+                    include: { stages: { orderBy: { order: 'asc' }, take: 1 } },
+                }));
         }
 
         const newContact = await prisma.contact.create({
             data: {
                 tenantId, // the session's tenant — strict isolation
-                firstName,
-                lastName,
-                email,
-                phone,
-                source,
-                tags: tagConnections
+                agentId: session.agentId ?? null,
+                firstName: firstName.trim(),
+                lastName: typeof lastName === 'string' && lastName.trim() ? lastName.trim() : null,
+                email: typeof email === 'string' && email.trim() ? email.trim() : null,
+                phone: typeof phone === 'string' && phone.trim() ? phone.trim() : null,
+                source: typeof source === 'string' && source.trim() ? source.trim() : null,
+                tags: tagConnections,
+                ...(createAsLead && {
+                    leads: {
+                        create: [{
+                            status: 'new',
+                            pipelineId: defaultPipeline?.id,
+                            stageId: defaultPipeline?.stages[0]?.id,
+                        }],
+                    },
+                }),
             },
             include: {
                 tags: {
                     include: { tag: true }
+                },
+                leads: {
+                    include: { stage: true }
                 }
             }
         });

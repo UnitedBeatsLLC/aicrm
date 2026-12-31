@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import HelpChat from '@/components/HelpChat';
-import { OPEN_CHAT_EVENT, OPEN_TOUR_EVENT } from './helpEvents';
+import { OPEN_CHAT_EVENT, OPEN_HELP_EVENT, OPEN_TOUR_EVENT } from './helpEvents';
 
 /**
  * Container for the floating `HelpChat`.
@@ -36,8 +36,8 @@ export default function HelpChatAdapter() {
 
   const onOpenHelp = () => {
     setOpen(false);
-    // The help center is a tab; the shell listens for this and switches to it.
-    window.dispatchEvent(new CustomEvent(OPEN_CHAT_EVENT));
+    // Switch the shell to the Help Center tab via the shared DOM event.
+    window.dispatchEvent(new CustomEvent(OPEN_HELP_EVENT));
   };
 
   return (

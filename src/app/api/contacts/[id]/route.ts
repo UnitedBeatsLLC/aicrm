@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { sessionTenantId } from '@/lib/auth/tenant';
+import { sanitizeContactPatch } from '@/lib/contacts/query';
 
 export async function GET(
   request: NextRequest,
@@ -8,7 +10,10 @@ export async function GET(
 ) {
   const auth = await requirePermission('contacts', 'read');
   if (auth instanceof NextResponse) return auth;
-  const session = auth.session;
+  const tenantId = await sessionTenantId();
+  if (!tenantId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
 
   const { id } = await params;
 
@@ -34,11 +39,16 @@ export async function GET(
       },
     });
 
-    if (!contact) {
+    if (!contact || contact.tenantId !== tenantId) {
       return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
     }
 
-    return NextResponse.json(contact);
+    const primaryLead = contact.leads[0] ?? null;
+    return NextResponse.json({
+      ...contact,
+      isLead: primaryLead != null,
+      lead: primaryLead,
+    });
   } catch (error) {
     console.error('Error fetching contact:', error);
     return NextResponse.json(
@@ -54,7 +64,10 @@ export async function PATCH(
 ) {
   const auth = await requirePermission('contacts', 'update');
   if (auth instanceof NextResponse) return auth;
-  const session = auth.session;
+  const tenantId = await sessionTenantId();
+  if (!tenantId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
 
   const { id } = await params;
 
@@ -63,35 +76,59 @@ export async function PATCH(
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { tags, ...contactData } = body;
+    const contactData = sanitizeContactPatch(body);
+    const noteText =
+      body && typeof body === 'object' && typeof (body as Record<string, unknown>).notes === 'string'
+        ? ((body as Record<string, unknown>).notes as string).trim()
+        : '';
 
-    // Verify contact exists
+    // Verify contact exists within the authenticated session's tenant.
     const existing = await prisma.contact.findUnique({
       where: { id },
     });
 
-    if (!existing) {
+    if (!existing || existing.tenantId !== tenantId) {
       return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
     }
 
-    const contact = await prisma.contact.update({
-      where: { id },
-      data: contactData,
-      include: {
-        leads: { include: { stage: true } },
-      },
-    });
+    const hasContactUpdates = Object.keys(contactData).length > 0;
+    const contact = hasContactUpdates
+      ? await prisma.contact.update({
+          where: { id },
+          data: contactData,
+          include: {
+            leads: { include: { stage: true } },
+          },
+        })
+      : await prisma.contact.findUnique({
+          where: { id },
+          include: {
+            leads: { include: { stage: true } },
+          },
+        });
 
-    // Log activity for changes
-    await prisma.activity.create({
-      data: {
-        contactId: contact.id,
-        type: 'note',
-        description: `Contact updated: ${Object.keys(body).join(', ')}`,
-      },
-    });
+    // Log activity for changes and optional note text (Contact has no `notes` column;
+    // notes are persisted as Activity records).
+    if (noteText) {
+      await prisma.activity.create({
+        data: {
+          contactId: id,
+          type: 'note',
+          description: noteText,
+        },
+      });
+    }
+    if (hasContactUpdates) {
+      await prisma.activity.create({
+        data: {
+          contactId: id,
+          type: 'note',
+          description: `Contact updated: ${Object.keys(contactData).join(', ')}`,
+        },
+      });
+    }
 
     return NextResponse.json({ contact });
   } catch (error) {
@@ -109,16 +146,20 @@ export async function DELETE(
 ) {
   const auth = await requirePermission('contacts', 'delete');
   if (auth instanceof NextResponse) return auth;
-  const session = auth.session;
+  const tenantId = await sessionTenantId();
+  if (!tenantId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
 
   const { id } = await params;
 
   try {
     const existing = await prisma.contact.findUnique({
       where: { id },
+      select: { id: true, tenantId: true },
     });
 
-    if (!existing) {
+    if (!existing || existing.tenantId !== tenantId) {
       return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
     }
 

@@ -17,3 +17,4 @@
  */
 export const OPEN_CHAT_EVENT = 'aicrm:open-help-chat';
 export const OPEN_TOUR_EVENT = 'aicrm:open-help-tour';
+export const OPEN_HELP_EVENT = 'aicrm:open-help-center';

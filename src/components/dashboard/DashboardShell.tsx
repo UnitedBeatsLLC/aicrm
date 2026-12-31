@@ -1,9 +1,10 @@
 'use client';
 
-import { Suspense, lazy, useState, type ComponentType, type LazyExoticComponent } from 'react';
+import { Suspense, lazy, useEffect, useState, type ComponentType, type LazyExoticComponent } from 'react';
 // Shell chrome is not lazy: the brand bar must paint with the page, not pop in
 // after a chunk load. Its branding values still stream in via SWR.
 import BrandChrome from '@/components/BrandChrome';
+import { OPEN_HELP_EVENT } from './adapters/helpEvents';
 
 /**
  * Unified dashboard shell.
@@ -502,9 +503,19 @@ export default function DashboardShell({ tenantId }: { tenantId: string }) {
   const [visited, setVisited] = useState<Set<string>>(new Set([DEFAULT_TAB]));
 
   const open = (id: string) => {
+    if (!ALL_TABS.some((t) => t.id === id)) return;
     setActive(id);
     setVisited((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
   };
+
+  useEffect(() => {
+    const onOpenHelp = () => {
+      setActive('help-center');
+      setVisited((prev) => (prev.has('help-center') ? prev : new Set(prev).add('help-center')));
+    };
+    window.addEventListener(OPEN_HELP_EVENT, onOpenHelp);
+    return () => window.removeEventListener(OPEN_HELP_EVENT, onOpenHelp);
+  }, []);
 
   const activeTab = ALL_TABS.find((t) => t.id === active) ?? ALL_TABS[0];
   const activeSection = SECTIONS.find((s) => s.id === activeTab.sectionId) ?? SECTIONS[0];

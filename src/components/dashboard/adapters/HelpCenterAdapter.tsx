@@ -24,14 +24,22 @@ import HelpCenter from '@/components/HelpCenter';
  */
 import { OPEN_CHAT_EVENT, OPEN_TOUR_EVENT } from './helpEvents';
 
-export default function HelpCenterAdapter() {
+interface HelpCenterAdapterProps {
+  onNavigate?: (tabId: string) => void;
+}
+
+export default function HelpCenterAdapter({ onNavigate }: HelpCenterAdapterProps) {
   const [localTourOpen, setLocalTourOpen] = useState(false);
 
   const onStartTour = useCallback(() => {
-    setLocalTourOpen(true);
-    // Also notify the standalone tour tab so both entry points stay in sync.
+    setLocalTourOpen(false);
     window.dispatchEvent(new CustomEvent(OPEN_TOUR_EVENT));
-  }, []);
+    if (onNavigate) {
+      onNavigate('tour');
+    } else {
+      setLocalTourOpen(true);
+    }
+  }, [onNavigate]);
 
   const onOpenChat = useCallback(() => {
     window.dispatchEvent(new CustomEvent(OPEN_CHAT_EVENT));
@@ -39,13 +47,16 @@ export default function HelpCenterAdapter() {
 
   return (
     <div className="space-y-4">
-      <HelpCenter onStartTour={onStartTour} onOpenChat={onOpenChat} />
-      {/* The tour itself is owned by `OnboardingTourAdapter`; this is only a visible
-          confirmation that the button did something, in case that tab is far away. */}
+      <HelpCenter
+        onStartTour={onStartTour}
+        onOpenChat={onOpenChat}
+        onNavigate={onNavigate}
+      />
+      {/* Fallback notice when rendered outside DashboardShell without an onNavigate prop. */}
       {localTourOpen ? (
         <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
-          Onboarding tour started. Open the <strong>Tour</strong> tab to walk through it
-          — or dismiss this notice and continue here.
+          Open the <strong>Tour</strong> tab to walk through onboarding, or dismiss this notice
+          and continue here.
           <button
             type="button"
             onClick={() => setLocalTourOpen(false)}

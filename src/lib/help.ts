@@ -4,15 +4,25 @@ export interface HelpTopic {
   keywords: string[];
   answer: string;
   steps?: string[];
+  targetTab?: string;
+  targetLabel?: string;
 }
 
 export interface VideoGuide {
   id: string;
   title: string;
   description: string;
-  /** YouTube embed URL (without params). Replace with your own videos. */
+  /** YouTube embed URL (without params). When configured, plays an embedded video; when omitted, renders the linked step-by-step guide. */
   embedUrl?: string;
-  duration: string;
+  /** Duration label shown ONLY when `embedUrl` is configured. */
+  duration?: string;
+  /** Optional FAQ topic id linked to this walkthrough. */
+  relatedTopicId?: string;
+  /** Primary in-product action when no external video URL is configured. */
+  action?: 'tour' | 'chat';
+  /** Optional dashboard tab this walkthrough opens directly. */
+  targetTab?: string;
+  targetLabel?: string;
 }
 
 /**
@@ -33,6 +43,8 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Build your first workflow: e.g. "When a lead replies yes → mark Hot".',
       'Personalize your look with the theme switcher (top-right).',
     ],
+    targetTab: 'setup-checklist',
+    targetLabel: 'Open Setup Checklist',
   },
   {
     id: 'add-contact',
@@ -45,6 +57,8 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Click "Add Contact" for a single entry, or "Import CSV" for a bulk upload.',
       'Map your CSV columns to CRM fields and review any errors.',
     ],
+    targetTab: 'contacts',
+    targetLabel: 'Open Contacts',
   },
   {
     id: 'hypernexus',
@@ -57,6 +71,8 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Type a command in the console and press Run.',
       'Example commands: "list contacts", "create a task to call John", "summarize my brokerage".',
     ],
+    targetTab: 'hn-console',
+    targetLabel: 'Open HyperNexus Console',
   },
   {
     id: 'workflows',
@@ -70,6 +86,8 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Choose a trigger, add a condition, then stack actions (steps).',
       'Save and it runs automatically when the trigger fires.',
     ],
+    targetTab: 'workflow-builder',
+    targetLabel: 'Open Workflow Builder',
   },
   {
     id: 'ai-assistant',
@@ -77,6 +95,13 @@ export const HELP_TOPICS: HelpTopic[] = [
     keywords: ['assistant', 'ai assistant', 'digest', 'nudge', 'cma', 'enrich', 'next best'],
     answer:
       'The AI Assistant is your proactive intelligence layer: a daily digest, next-best-action recommendations, smart nudges for overdue follow-ups, lead-going-cold alerts, lead↔property matching, CMA generation, and AI lead enrichment.',
+    steps: [
+      'Open the Dashboard tab (Cowork) to see your live daily digest, active pipeline value, and nudges.',
+      'Use the Assistant tab to run CMA requests, lead enrichment, or next-best-action prompts.',
+      'Ask Nexus in Help Chat for guidance on any intelligence workflow.',
+    ],
+    targetTab: 'assistant',
+    targetLabel: 'Open AI Assistant',
   },
   {
     id: 'theme',
@@ -97,6 +122,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     keywords: ['model', 'api key', 'openai', 'gemini', 'deepseek', 'provider', 'vault', 'router'],
     answer:
       'Go to AI Models to add provider keys (stored encrypted in the Vault), or use the Vault tab directly. The router tiers tasks across models to balance cost and capability.',
+    targetTab: 'models',
+    targetLabel: 'Open AI Models',
   },
   {
     id: 'pipeline',
@@ -104,6 +131,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     keywords: ['pipeline', 'kanban', 'stage', 'drag', 'lead stage', 'board'],
     answer:
       'The Pipeline tab shows your leads as a drag-and-drop kanban board. Drag a lead card between stages to update it instantly; budgets and timelines are shown on each card.',
+    targetTab: 'pipeline',
+    targetLabel: 'Open Pipeline Board',
   },
   {
     id: 'mcp',
@@ -111,6 +140,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     keywords: ['mcp', 'claude desktop', 'cursor', 'external', 'agent', 'api', 'tools'],
     answer:
       'Yes. AiCRM exposes a Model Context Protocol (MCP) endpoint at POST /api/mcp (Authorization: Bearer MCP_TOKEN). Any MCP client (Claude Desktop, Cursor, custom agents) can call CRM tools like list_contacts, create_task, and update_lead_stage.',
+    targetTab: 'tools',
+    targetLabel: 'Open Tool Catalog',
   },
   {
     id: 'campaigns',
@@ -118,6 +149,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     keywords: ['campaign', 'drip', 'sms', 'email', 'marketing', 'steps'],
     answer:
       'Campaigns let you sequence SMS/email steps to nurture leads over time. Create a campaign, add steps, then activate or pause it. Delivery uses Twilio (SMS) and Resend (email) when configured.',
+    targetTab: 'campaigns',
+    targetLabel: 'Open Campaigns',
   },
 ];
 
@@ -125,20 +158,38 @@ export const VIDEO_GUIDES: VideoGuide[] = [
   {
     id: 'tour',
     title: 'Quick tour of AiCRM',
-    description: 'A 2-minute walkthrough of the dashboard, contacts, and pipeline.',
-    duration: '2:04',
+    description: 'A guided walkthrough of the dashboard, contacts, and pipeline.',
+    relatedTopicId: 'getting-started',
+    action: 'tour',
+    targetTab: 'setup-checklist',
+    targetLabel: 'Open Setup Checklist',
+  },
+  {
+    id: 'contacts-pipeline',
+    title: 'Contacts & pipeline walkthrough',
+    description: 'Add or import contacts, assign leads, and move deals through your pipeline.',
+    relatedTopicId: 'add-contact',
+    action: 'chat',
+    targetTab: 'contacts',
+    targetLabel: 'Open Contacts',
   },
   {
     id: 'hypernexus',
     title: 'HyperNexus commands & workflows',
     description: 'How to automate your CRM with plain-English commands and if/then workflows.',
-    duration: '3:41',
+    relatedTopicId: 'hypernexus',
+    action: 'chat',
+    targetTab: 'hn-console',
+    targetLabel: 'Open HyperNexus Console',
   },
   {
     id: 'ai-assistant',
     title: 'AI Assistant & lead intelligence',
     description: 'Daily digest, nudges, CMA, and enrichment explained.',
-    duration: '4:12',
+    relatedTopicId: 'ai-assistant',
+    action: 'chat',
+    targetTab: 'assistant',
+    targetLabel: 'Open AI Assistant',
   },
 ];
 
