@@ -393,3 +393,34 @@ Wire `SegmentsPage.tsx` to the shipped `/api/segments` API and criteria engine (
 ### Blockers
 
 - Live Resend/Twilio API keys (Robert); prototype SPA in `public/` disposition (owner call); M4 reputation/reviews credentials (Robert); Edge CDP `:9222` closed and standalone rebuild blocked on fresh build hypothesis.
+
+---
+
+## Builder Loop Cycle 2 - 2026-12-31 (2026-12-31T13:38:56Z)
+
+### Verified deltas
+- **Commit `b40bc43`** (`e5d08fd..b40bc43`, pushed to `origin main`, `main...origin/main` = `0	0`, stays `v0.14.78` - no version bump for UI wiring):
+  - `src/app/api/segments/route.ts`: added explicit `!session.agentId` guards in `GET` (returns `{ segments: [] }`) and `POST` (returns `400`) so missing `agentId` can never drop the Prisma `where` filter.
+  - `src/components/SegmentsPage.tsx`: replaced static mockup and 2 dead buttons with live `/api/segments` CRUD (`GET`/`POST /api/segments`, `DELETE /api/segments/[id]`), built-in smart lists (`All`, `Company`, `My`, `Priority`, `Unassigned`), live deduplicated contact counts and inline matching-contacts drawer against `GET /api/contacts` (with `/contacts/[id]` links and `onNavigate('contacts')`), role-gated actions via client-safe `can()` from `src/lib/auth/permissions.ts`, async race guard (`viewRequestIdRef`), custom stage `<option>` preservation on edit, and `v.builtinNote` rendering.
+  - `src/components/ApprovalQueue.tsx`: added `try/catch` safe `formatPayload()` around `JSON.parse(item.payload)` plus explicit `type="button"` and `title` on Approve/Reject controls.
+  - `src/components/CoworkDashboard.tsx`: replaced hardcoded `Tuesday, Sep 8`, mock approvals, fake `9h 30m` speed metric, and 8 dead controls with live client greeting/date (`useEffect`), `GET/PATCH /api/approvals` queue with optimistic rollback and action filters, `GET /api/assistant?action=nudges|health|digest`, `GET /api/tasks`, `GET /api/pipelines/board` (excluding closed stages/statuses from active pipeline value), `GET /api/transactions?limit=100`, `GET /api/insights/accountability?days=30` (real Follow-up Compliance + Closed GCI), `POST /api/hypernexus` command bar with honest 403 states (`pipelineForbidden`, `transactionsForbidden`, `accountabilityForbidden`, `commandForbidden`) + `"Open Help Center"` jump (`onNavigate('help-center')`), and `onNavigate(...)` jumps across DashboardShell tabs.
+  - `README.md`: updated status summary line to reflect live API wiring for `SegmentsPage` and `CoworkDashboard` (version kept `0.14.78`).
+- **Verifiers (2026-12-31, run after final code edit at 08:29:29 local):**
+  - Balanced-brace `<button>` audit across `src/**/*.tsx` -> `0` non-submit dead buttons.
+  - `npx tsc --noEmit` -> PASS (0 errors).
+  - `npx eslint src` -> PASS (0 errors, 15 pre-existing warnings; 0 warnings in the 4 modified source files).
+  - `npx vitest run` -> PASS (27/27 test files, 277/277 tests passed).
+  - `git --no-optional-locks diff --check` -> clean.
+  - `git --no-optional-locks rev-list --left-right --count main...origin/main` -> `0	0` at `b40bc43`.
+  - `GET http://127.0.0.1:3010/aicrm/api/health` -> `200` (`database: ok`, `schema: ok`, `uptimeSeconds: 745688` at `2026-12-31T13:38:56Z`).
+- **Unverified live / environment notes:**
+  - Live browser render of `b40bc43` (and earlier `dc7c800`, `d1c3913`) remains **UNVERIFIED** live: `.next/standalone` on `:3010` (`PID 84400`) still serves the 2026-12-22 pre-S8 artifact, and Microsoft Edge CDP (`:9222`) refused connection (`WinError 10061` on `127.0.0.1` and `[::1]`) even though `msedge.exe` PID `126072` (launched `2026-12-26 21:26:22` via `--source-shortcut-location=taskbar` with `--remote-debugging-port=9222`) is running and responsive with zero listening sockets on port 9222. Browser process left untouched.
+  - Remaining known UI/API defects queued for next cycle: 12 raw `alert('Failed to ...')` calls across 5 components (`DirectMailCard`, `ReminderRulesCard`, `SocialStudio`, `WorkflowManager`, `FunnelBuilder`), `HelpCenter.tsx:186` (`Video coming soon`), `ContactList.tsx:73-80` sending pagination/status params ignored by `GET /api/contacts`, and `src/app/api/tasks/route.ts:16-18` passing optional `session.agentId` into Prisma `where` without an explicit `!session.agentId` guard.
+
+### Next cycle
+
+Replace the 12 raw browser `alert('Failed to ...')` calls across `DirectMailCard`, `ReminderRulesCard`, `SocialStudio`, `WorkflowManager`, and `FunnelBuilder` with inline error feedback (and guard `src/app/api/tasks/route.ts:16-18` against missing `session.agentId`).
+
+### Blockers
+
+- Live Resend/Twilio API keys (Robert); prototype SPA in `public/` disposition (owner call); M4 reputation/reviews credentials (Robert); Edge CDP `:9222` has no listening socket (`PID 126072` running without bound port) and standalone rebuild blocked on fresh build hypothesis.
