@@ -46,12 +46,14 @@ export default function HyperNexusDashboard() {
             <ExternalLink className="w-3 h-3" /> Open in new tab
           </a>
           <button
+            type="button"
             onClick={() => {
               setIframeFailed(false);
               mutate();
             }}
             className="p-1 text-gray-400 hover:text-gray-600"
             title="Reload"
+            aria-label="Reload HyperNexus dashboard"
           >
             <RefreshCw className="w-4 h-4" />
           </button>

@@ -388,7 +388,11 @@ export default function WorkflowBuilder() {
                 </div>
                 <div className="flex items-center gap-1">
                   <button
+                    type="button"
                     onClick={() => setExpanded(expanded === workflow.id ? null : workflow.id)}
+                    title={expanded === workflow.id ? 'Hide details' : 'Show details'}
+                    aria-label={`${expanded === workflow.id ? 'Hide details for' : 'Show details for'} ${workflow.name}`}
+                    aria-expanded={expanded === workflow.id}
                     className="p-1 text-gray-400 hover:text-gray-600"
                   >
                     {expanded === workflow.id ? (
@@ -398,6 +402,7 @@ export default function WorkflowBuilder() {
                     )}
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleToggle(workflow)}
                     className={`p-1 ${
                       workflow.status === 'active'
@@ -405,6 +410,7 @@ export default function WorkflowBuilder() {
                         : 'text-gray-400 hover:text-gray-600'
                     }`}
                     title={workflow.status === 'active' ? 'Pause' : 'Activate'}
+                    aria-label={`${workflow.status === 'active' ? 'Pause' : 'Activate'} ${workflow.name}`}
                   >
                     {workflow.status === 'active' ? (
                       <Pause className="w-4 h-4" />
@@ -413,7 +419,10 @@ export default function WorkflowBuilder() {
                     )}
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleDelete(workflow.id)}
+                    title={`Delete ${workflow.name}`}
+                    aria-label={`Delete ${workflow.name}`}
                     className="p-1 text-gray-400 hover:text-red-500"
                   >
                     <Trash2 className="w-4 h-4" />

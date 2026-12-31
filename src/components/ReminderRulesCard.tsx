@@ -157,9 +157,11 @@ export default function ReminderRulesCard() {
                 <div className="text-xs text-muted-foreground">missed</div>
               </div>
               <button
+                type="button"
                 onClick={() => handleDelete(r.id)}
                 className="p-2 text-muted-foreground hover:text-destructive"
                 title="Delete rule"
+                aria-label={`Delete rule ${r.name}`}
               >
                 <Trash2 className="w-4 h-4" />
               </button>

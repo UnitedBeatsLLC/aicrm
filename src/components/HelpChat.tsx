@@ -116,6 +116,7 @@ export default function HelpChat({ open, onOpenChange, onStartTour, onOpenHelp }
               type="button"
               onClick={() => onOpenChange(false)}
               className="p-1 text-white/80 hover:text-white"
+              title="Close chat"
               aria-label="Close chat"
             >
               <X className="w-5 h-5" />
@@ -192,6 +193,7 @@ export default function HelpChat({ open, onOpenChange, onStartTour, onOpenHelp }
             <button
               type="submit"
               disabled={loading || !input.trim()}
+              title={loading ? 'Sending message…' : !input.trim() ? 'Type a message to send' : 'Send message'}
               className="flex items-center justify-center w-9 h-9 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition"
               aria-label="Send"
             >

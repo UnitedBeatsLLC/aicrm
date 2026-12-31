@@ -58,6 +58,7 @@ export default function ColorWheel({ open, onClose }: ColorWheelProps) {
             type="button"
             onClick={onClose}
             className="p-1 text-gray-400 hover:text-gray-600"
+            title="Close"
             aria-label="Close"
           >
             <X className="w-5 h-5" />

@@ -116,6 +116,7 @@ export default function OnboardingTour({
           type="button"
           onClick={close}
           className="absolute top-4 right-4 p-1 text-gray-400 hover:text-gray-600"
+          title="Close tour"
           aria-label="Close tour"
         >
           <X className="w-5 h-5" />

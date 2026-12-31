@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Users, Filter, Plus, Search, Tag as TagIcon, MoreHorizontal } from 'lucide-react';
+import Link from 'next/link';
+import { Users, Filter, Plus, Search, Tag as TagIcon, ExternalLink } from 'lucide-react';
 
 interface Contact {
     id: string;
@@ -110,15 +111,15 @@ export default function ContactManager() {
                 </button>
             </div>
 
-            {/* Add Contact Form (Mock) */}
+            {/* Add Contact Form */}
             {isAdding && (
                 <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
                     <h3 className="font-semibold mb-4">Quick Add Lead</h3>
                     <form onSubmit={handleAddContact} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-                        <input required placeholder="First Name" className="border rounded-md px-3 py-2 text-sm" value={newContact.firstName} onChange={e => setNewContact({...newContact, firstName: e.target.value})} />
-                        <input placeholder="Last Name" className="border rounded-md px-3 py-2 text-sm" value={newContact.lastName} onChange={e => setNewContact({...newContact, lastName: e.target.value})} />
-                        <input type="email" placeholder="Email" className="border rounded-md px-3 py-2 text-sm" value={newContact.email} onChange={e => setNewContact({...newContact, email: e.target.value})} />
-                        <input placeholder="Tags (comma separated)" className="border rounded-md px-3 py-2 text-sm" value={newContact.initialTags} onChange={e => setNewContact({...newContact, initialTags: e.target.value})} />
+                        <input required aria-label="First Name" placeholder="First Name" className="border rounded-md px-3 py-2 text-sm" value={newContact.firstName} onChange={e => setNewContact({...newContact, firstName: e.target.value})} />
+                        <input aria-label="Last Name" placeholder="Last Name" className="border rounded-md px-3 py-2 text-sm" value={newContact.lastName} onChange={e => setNewContact({...newContact, lastName: e.target.value})} />
+                        <input type="email" aria-label="Email" placeholder="Email" className="border rounded-md px-3 py-2 text-sm" value={newContact.email} onChange={e => setNewContact({...newContact, email: e.target.value})} />
+                        <input aria-label="Tags (comma separated)" placeholder="Tags (comma separated)" className="border rounded-md px-3 py-2 text-sm" value={newContact.initialTags} onChange={e => setNewContact({...newContact, initialTags: e.target.value})} />
                         <button type="submit" className="bg-gray-900 text-white rounded-md px-4 py-2 text-sm font-medium hover:bg-gray-800">Save Lead</button>
                     </form>
                 </div>
@@ -131,6 +132,7 @@ export default function ContactManager() {
                 </div>
 
                 <select
+                    aria-label="Filter by stage"
                     value={stageFilter}
                     onChange={e => setStageFilter(e.target.value)}
                     className="border border-gray-300 rounded-md text-sm px-3 py-1.5 focus:ring-indigo-500"
@@ -145,6 +147,7 @@ export default function ContactManager() {
                     <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                     <input
                         type="text"
+                        aria-label="Filter by tag"
                         placeholder="Filter by Tag (e.g. buyer)..."
                         value={tagFilter}
                         onChange={e => setTagFilter(e.target.value)}
@@ -170,38 +173,54 @@ export default function ContactManager() {
                             {isLoading ? (
                                 <tr><td colSpan={5} className="px-6 py-8 text-center text-gray-500">Loading contacts...</td></tr>
                             ) : contacts.length === 0 ? (
-                                <tr><td colSpan={5} className="px-6 py-8 text-center text-gray-500">No contacts found in this tenant database.</td></tr>
+                                <tr>
+                                    <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
+                                        {stageFilter || tagFilter
+                                            ? 'No contacts match the current filters. Clear a filter to see more contacts.'
+                                            : 'No contacts yet. Click Add Lead to create your first contact.'}
+                                    </td>
+                                </tr>
                             ) : (
-                                contacts.map(c => (
-                                    <tr key={c.id} className="hover:bg-gray-50">
-                                        <td className="px-6 py-4 font-medium text-gray-900">
-                                            {c.firstName} {c.lastName}
-                                        </td>
-                                        <td className="px-6 py-4 text-gray-500 flex flex-col gap-1">
-                                            <span>{c.email || '—'}</span>
-                                            <span className="text-xs">{c.phone || ''}</span>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                                {c.stage}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <div className="flex flex-wrap gap-1">
-                                                {c.tags.map((t, i) => (
-                                                    <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs border border-gray-200 bg-gray-50">
-                                                        <TagIcon className="w-3 h-3 text-gray-400" /> {t.tag.name}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4 text-right">
-                                            <button className="text-gray-400 hover:text-gray-600">
-                                                <MoreHorizontal className="w-5 h-5" />
-                                            </button>
-                                        </td>
-                                    </tr>
-                                ))
+                                contacts.map(c => {
+                                    const fullName = `${c.firstName} ${c.lastName ?? ''}`.trim();
+                                    return (
+                                        <tr key={c.id} className="hover:bg-gray-50">
+                                            <td className="px-6 py-4 font-medium text-gray-900">
+                                                <Link href={`/contacts/${c.id}`} className="hover:text-indigo-600 hover:underline">
+                                                    {fullName}
+                                                </Link>
+                                            </td>
+                                            <td className="px-6 py-4 text-gray-500 flex flex-col gap-1">
+                                                <span>{c.email || '—'}</span>
+                                                <span className="text-xs">{c.phone || ''}</span>
+                                            </td>
+                                            <td className="px-6 py-4">
+                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                                                    {c.stage}
+                                                </span>
+                                            </td>
+                                            <td className="px-6 py-4">
+                                                <div className="flex flex-wrap gap-1">
+                                                    {c.tags.map((t, i) => (
+                                                        <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs border border-gray-200 bg-gray-50">
+                                                            <TagIcon className="w-3 h-3 text-gray-400" /> {t.tag.name}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            </td>
+                                            <td className="px-6 py-4 text-right">
+                                                <Link
+                                                    href={`/contacts/${c.id}`}
+                                                    title={`Open ${fullName} profile`}
+                                                    aria-label={`Open ${fullName} profile`}
+                                                    className="inline-flex items-center p-1 text-gray-400 hover:text-indigo-600 rounded transition"
+                                                >
+                                                    <ExternalLink className="w-4 h-4" />
+                                                </Link>
+                                            </td>
+                                        </tr>
+                                    );
+                                })
                             )}
                         </tbody>
                     </table>

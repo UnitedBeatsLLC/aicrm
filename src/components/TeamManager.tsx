@@ -111,8 +111,14 @@ export default function TeamManager() {
           <form onSubmit={handleInvite} className="space-y-3">
             <div className="flex justify-between items-center">
               <h3 className="font-semibold text-sm">Invite a team member</h3>
-              <button onClick={() => setShowInvite(false)}>
-                <X className="w-4 h-4 text-gray-400" />
+              <button
+                type="button"
+                onClick={() => setShowInvite(false)}
+                title="Close"
+                aria-label="Close invite form"
+                className="p-1 text-gray-400 hover:text-gray-600"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
             <input
@@ -221,7 +227,10 @@ export default function TeamManager() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     <button
+                      type="button"
                       onClick={() => handleRemove(agent.id)}
+                      title={`Remove ${agent.user.name || agent.user.email}`}
+                      aria-label={`Remove ${agent.user.name || agent.user.email}`}
                       className="text-gray-400 hover:text-red-500"
                     >
                       <Trash2 className="w-4 h-4" />

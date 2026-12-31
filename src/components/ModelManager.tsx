@@ -248,7 +248,13 @@ export default function ModelManager() {
                     <div className="bg-surface rounded-xl shadow-xl w-full max-w-md overflow-hidden">
                         <div className="bg-gray-50 px-6 py-4 border-b border-gray-200 flex justify-between items-center">
                             <h3 className="font-bold text-lg">Connect {providers.find(p => p.provider === activeProvider)?.label ?? activeProvider}</h3>
-                            <button onClick={() => setActiveProvider(null)} className="text-gray-400 hover:text-gray-600">
+                            <button
+                                type="button"
+                                onClick={() => setActiveProvider(null)}
+                                title="Close"
+                                aria-label="Close provider setup dialog"
+                                className="text-gray-400 hover:text-gray-600"
+                            >
                                 <X className="w-5 h-5" />
                             </button>
                         </div>

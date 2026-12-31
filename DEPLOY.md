@@ -58,19 +58,18 @@ silently fall back to defaults or refuse to run.
 `/api/health` reports which target it is actually talking to, so an empty-database
 connection is distinguishable from a healthy one.
 
-### Delivery providers (currently stubs)
+### Delivery providers (Resend & Twilio)
 
 | Variable | Purpose | Notes |
 |---|---|---|
-| `RESEND_API_KEY` | Resend email API key | **Secret.** Provider is a placeholder until wired. |
-| `TWILIO_ACCOUNT_SID` | Twilio account id | **Secret.** |
-| `TWILIO_AUTH_TOKEN` | Twilio auth token | **Secret.** |
-| `TWILIO_FROM_NUMBER` | Outbound SMS sender | E.164 format. |
+| `RESEND_API_KEY` | Resend email API key | **Secret.** Read from env first, or from the encrypted Vault (`provider = resend` via AI & Automation → Models). Real HTTP transport (`src/lib/delivery/resend.ts`). |
+| `TWILIO_ACCOUNT_SID` | Twilio account id | **Secret.** Env first, or Vault (`provider = twilio_sid`). |
+| `TWILIO_AUTH_TOKEN` | Twilio auth token | **Secret.** Env first, or Vault (`provider = twilio_auth`). Real HTTP transport (`src/lib/delivery/twilio.ts`). |
+| `TWILIO_FROM_NUMBER` | Outbound SMS sender | E.164 format. Env first, or Vault (`provider = twilio_from`). |
 | `EMAIL_FROM` | Default From header | Defaults to `AiCRM <onboarding@resend.dev>`. |
 | `EMAIL_PROVIDER` | Which mailer backend | Defaults to `console` (logs instead of sending — safe for dev). |
 
-Until these are set, campaign sends record **failed** with a clear reason rather than
-silently claiming a lead was contacted. That is intentional.
+Both Resend email and Twilio SMS transports are wired for live HTTP delivery (v0.14.77). Until live credentials are configured via env or the Vault (ModelManager → Delivery), sends degrade honestly to `console` / `mock` and campaign execution logs surface `DELIVERY_MOCK` rather than silently claiming a lead was contacted.
 
 ### Local model orchestrators (optional)
 

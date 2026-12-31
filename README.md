@@ -4,9 +4,9 @@ A multi-tenant, agentic CRM built for real estate professionals. Contacts, prope
 
 ## Status
 
-**Active development.** Version **0.14.78** (per `VERSION.md`, `package.json`, and `CHANGELOG.md` — the three agree). Last commit 2026-12-28 (on `main`).
+**Active development.** Version **0.14.78** (per `VERSION.md`, `package.json`, and `CHANGELOG.md` — the three agree). Last commit 2026-12-31 (on `main`).
 
-Recent verified work (Dec 2026): the v0.14.64–0.14.78 parity and platform cycle — L1–L6 parity features (listings, calculators, offers, transactions, documents, reminders), W1–W3 white-label (custom domain, branded app shell, snapshots/provisioning), the W4 permissions system, real Resend/Twilio delivery transports with vault-backed credentials, One UI by Default (Robert's Dec 18 2026 ruling), the brand-swap follow-up, and the S8 setup checklist (Launchpad card, five derived-view steps). See `CHANGELOG.md` for the full record.
+Recent verified work (Dec 2026): the v0.14.64–0.14.78 parity and platform cycle — L1–L6 parity features (listings, calculators, offers, transactions, documents, reminders), W1–W3 white-label (custom domain, branded app shell, snapshots/provisioning), the W4 permissions system, real Resend/Twilio delivery transports with vault-backed credentials, One UI by Default (Robert's Dec 18 2026 ruling), the brand-swap follow-up, the S8 setup checklist (Launchpad card, five derived-view steps), and a craft pass adding contextual tooltips and accessible labels across icon-only buttons, replacing the dead Contacts row action with a real profile link, and aligning `DEPLOY.md` with the real Resend/Twilio transports. See `CHANGELOG.md` for the full record.
 
 ## What it does
 

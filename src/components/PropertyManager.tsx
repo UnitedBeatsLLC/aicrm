@@ -282,7 +282,10 @@ export default function PropertyManager() {
                   </span>
                 </div>
                 <button
+                  type="button"
                   onClick={() => handleDelete(p.id)}
+                  title={`Delete ${p.address}`}
+                  aria-label={`Delete ${p.address}`}
                   className="text-gray-400 hover:text-red-500"
                 >
                   <Trash2 className="w-4 h-4" />

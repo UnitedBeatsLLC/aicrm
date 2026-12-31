@@ -163,8 +163,14 @@ export default function Vault() {
               <h3 className="font-bold text-lg">
                 Add to {categories.find((c) => c.value === activeCategory)?.label}
               </h3>
-              <button onClick={() => setShowAdd(false)}>
-                <X className="w-5 h-5 text-gray-400" />
+              <button
+                type="button"
+                onClick={() => setShowAdd(false)}
+                title="Close"
+                aria-label="Close add secret dialog"
+                className="p-1 text-gray-400 hover:text-gray-600"
+              >
+                <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleAdd} className="space-y-3">
@@ -259,9 +265,11 @@ export default function Vault() {
                         {revealedValue || '••••••••••••'}
                       </code>
                       <button
+                        type="button"
                         onClick={() => handleCopy(revealedValue)}
                         className="p-1 text-gray-400 hover:text-gray-600"
-                        title="Copy"
+                        title={copied ? 'Copied' : 'Copy secret value'}
+                        aria-label={`Copy ${secret.label}`}
                       >
                         {copied ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
                       </button>
@@ -273,16 +281,20 @@ export default function Vault() {
               </div>
               <div className="flex items-center gap-1 flex-shrink-0">
                 <button
+                  type="button"
                   onClick={() => handleReveal(secret)}
                   className="p-2 text-gray-400 hover:text-gray-600"
                   title={revealed === secret.id ? 'Hide' : 'Reveal'}
+                  aria-label={`${revealed === secret.id ? 'Hide' : 'Reveal'} ${secret.label}`}
                 >
                   {revealed === secret.id ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleDelete(secret.id)}
                   className="p-2 text-gray-400 hover:text-red-500"
                   title="Delete"
+                  aria-label={`Delete ${secret.label}`}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>

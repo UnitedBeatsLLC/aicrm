@@ -231,9 +231,11 @@ export default function DirectMailCard() {
                   <p className="text-xs text-muted-foreground mt-1 line-clamp-2 whitespace-pre-wrap">{t.body}</p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => handleDeleteTemplate(t.id)}
                   className="p-1.5 text-muted-foreground hover:text-destructive"
                   title="Delete template"
+                  aria-label={`Delete template ${t.name}`}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

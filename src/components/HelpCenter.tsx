@@ -166,6 +166,7 @@ export default function HelpCenter({ onStartTour, onOpenChat }: HelpCenterProps)
                 type="button"
                 onClick={() => setVideo(null)}
                 className="p-1 text-gray-400 hover:text-gray-600"
+                title="Close video"
                 aria-label="Close video"
               >
                 <X className="w-5 h-5" />

@@ -161,6 +161,7 @@ export function SavedViewTabs({
               {!v.builtin && (
                 <button
                   type="button"
+                  title={`Delete saved view ${v.name}`}
                   aria-label={`Delete saved view ${v.name}`}
                   onClick={(e) => {
                     e.stopPropagation();

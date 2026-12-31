@@ -235,8 +235,14 @@ export default function ContactList() {
           <div className="bg-surface rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="font-bold text-lg">Import Contacts (CSV)</h3>
-              <button onClick={() => { setShowImport(false); setImportResult(null); }}>
-                <X className="w-5 h-5 text-gray-400" />
+              <button
+                type="button"
+                onClick={() => { setShowImport(false); setImportResult(null); }}
+                title="Close"
+                aria-label="Close import dialog"
+                className="p-1 text-gray-400 hover:text-gray-600"
+              >
+                <X className="w-5 h-5" />
               </button>
             </div>
 
@@ -252,8 +258,10 @@ export default function ContactList() {
                   className="w-full text-sm"
                 />
                 <button
+                  type="button"
                   onClick={handleImport}
                   disabled={!importFile}
+                  title={!importFile ? 'Choose a CSV file to enable import' : 'Import selected CSV file'}
                   className="w-full bg-blue-600 text-white py-2 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
                 >
                   Import Contacts
@@ -286,8 +294,14 @@ export default function ContactList() {
           <div className="bg-surface rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="font-bold text-lg">Add Contact</h3>
-              <button onClick={() => setShowAdd(false)}>
-                <X className="w-5 h-5 text-gray-400" />
+              <button
+                type="button"
+                onClick={() => setShowAdd(false)}
+                title="Close"
+                aria-label="Close add contact dialog"
+                className="p-1 text-gray-400 hover:text-gray-600"
+              >
+                <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleAddContact} className="space-y-3">
@@ -348,8 +362,14 @@ export default function ContactList() {
           <div className="bg-surface rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="font-bold text-lg">Edit Contact</h3>
-              <button onClick={() => setEditingContact(null)}>
-                <X className="w-5 h-5 text-gray-400" />
+              <button
+                type="button"
+                onClick={() => setEditingContact(null)}
+                title="Close"
+                aria-label="Close edit contact dialog"
+                className="p-1 text-gray-400 hover:text-gray-600"
+              >
+                <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleSaveEdit} className="space-y-3">
@@ -488,13 +508,19 @@ export default function ContactList() {
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1">
                         <button
+                          type="button"
                           onClick={() => setEditingContact(contact)}
+                          title={`Edit ${contact.firstName} ${contact.lastName}`}
+                          aria-label={`Edit ${contact.firstName} ${contact.lastName}`}
                           className="p-1 text-gray-400 hover:text-gray-600"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleDelete(contact.id)}
+                          title={`Delete ${contact.firstName} ${contact.lastName}`}
+                          aria-label={`Delete ${contact.firstName} ${contact.lastName}`}
                           className="p-1 text-gray-400 hover:text-red-600"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -516,15 +542,21 @@ export default function ContactList() {
             </p>
             <div className="flex gap-1">
               <button
+                type="button"
                 onClick={() => setPage((p) => p - 1)}
                 disabled={pagination.page <= 1}
+                title={pagination.page <= 1 ? 'Already on first page' : 'Previous page'}
+                aria-label="Previous page"
                 className="px-3 py-1 text-sm border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <button
+                type="button"
                 onClick={() => setPage((p) => p + 1)}
                 disabled={pagination.page >= pagination.totalPages}
+                title={pagination.page >= pagination.totalPages ? 'Already on last page' : 'Next page'}
+                aria-label="Next page"
                 className="px-3 py-1 text-sm border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50"
               >
                 <ChevronRight className="w-4 h-4" />

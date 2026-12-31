@@ -198,9 +198,11 @@ export default function TaskManager() {
                 >
                   <div className="flex items-start gap-3">
                     <button
+                      type="button"
                       onClick={() => handleComplete(task)}
                       className="mt-0.5 w-5 h-5 rounded-full border-2 border-gray-300 hover:border-green-500 flex items-center justify-center"
                       title="Mark complete"
+                      aria-label={`Mark "${task.title}" complete`}
                     >
                       <Check className="w-3 h-3 text-transparent" />
                     </button>
@@ -229,7 +231,10 @@ export default function TaskManager() {
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={() => handleDelete(task.id)}
+                    title={`Delete "${task.title}"`}
+                    aria-label={`Delete "${task.title}"`}
                     className="text-gray-400 hover:text-red-500"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -250,16 +255,21 @@ export default function TaskManager() {
                       >
                         <div className="flex items-start gap-3">
                           <button
+                            type="button"
                             onClick={() => handleComplete(task)}
                             className="mt-0.5 w-5 h-5 rounded-full bg-green-500 flex items-center justify-center"
                             title="Mark pending"
+                            aria-label={`Mark "${task.title}" pending`}
                           >
                             <Check className="w-3 h-3 text-white" />
                           </button>
                           <p className="text-sm text-gray-500 line-through">{task.title}</p>
                         </div>
                         <button
+                          type="button"
                           onClick={() => handleDelete(task.id)}
+                          title={`Delete "${task.title}"`}
+                          aria-label={`Delete "${task.title}"`}
                           className="text-gray-400 hover:text-red-500"
                         >
                           <Trash2 className="w-4 h-4" />

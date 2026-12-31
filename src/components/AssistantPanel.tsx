@@ -27,7 +27,13 @@ function Section({
           {title}
         </h3>
         {onRefresh && (
-          <button onClick={onRefresh} className="text-gray-400 hover:text-gray-600">
+          <button
+            type="button"
+            onClick={onRefresh}
+            title={`Refresh ${title}`}
+            aria-label={`Refresh ${title}`}
+            className="text-gray-400 hover:text-gray-600"
+          >
             <RefreshCw className="w-4 h-4" />
           </button>
         )}
