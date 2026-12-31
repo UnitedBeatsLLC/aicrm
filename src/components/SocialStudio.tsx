@@ -40,11 +40,24 @@ const STATUS_COLOR: Record<string, string> = {
   FAILED: "bg-red-100 text-red-700",
 };
 
+async function readError(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = await res.json();
+    if (typeof body?.error === "string" && body.error.trim()) return body.error;
+  } catch {
+    // Non-JSON error response
+  }
+  return fallback;
+}
+
 export default function SocialStudio({ tenantId }: { tenantId: string }) {
   const [accounts, setAccounts] = useState<SocialAccount[]>([]);
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [topic, setTopic] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [connectingPlatform, setConnectingPlatform] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Composer state
   const [composer, setComposer] = useState("");
@@ -57,29 +70,51 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
 
   const fetchData = useCallback(async () => {
     try {
+      setLoadError(null);
       const [accRes, postRes] = await Promise.all([
         fetch(`/api/social/oauth?tenantId=${tenantId}`),
         fetch(`/api/social/posts?tenantId=${tenantId}`)
       ]);
-      if (accRes.ok) setAccounts((await accRes.json()).accounts);
-      if (postRes.ok) setPosts((await postRes.json()).posts);
+      if (!accRes.ok) {
+        setLoadError(await readError(accRes, "Failed to load connected social accounts."));
+      } else {
+        const accData = await accRes.json();
+        setAccounts(accData.accounts ?? []);
+      }
+      if (!postRes.ok) {
+        const msg = await readError(postRes, "Failed to load social posts.");
+        setLoadError((prev) => prev ?? msg);
+      } else {
+        const postData = await postRes.json();
+        setPosts(postData.posts ?? []);
+      }
     } catch (error) {
       console.error("Failed to fetch social data", error);
+      setLoadError("Network error while loading social planner data.");
     }
   }, [tenantId]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
   const connectAccount = async (platform: string) => {
+    setConnectingPlatform(platform);
+    setActionError(null);
     try {
       const res = await fetch("/api/social/oauth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tenantId, platform }),
       });
-      if (res.ok) fetchData();
+      if (!res.ok) {
+        setActionError(await readError(res, `Failed to connect ${platform}.`));
+        return;
+      }
+      fetchData();
     } catch (error) {
       console.error(error);
+      setActionError(`Network error while connecting ${platform}.`);
+    } finally {
+      setConnectingPlatform(null);
     }
   };
 
@@ -88,6 +123,7 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
     if (!topic.trim() || accounts.length === 0) return;
 
     setIsLoading(true);
+    setActionError(null);
     try {
       const platforms = accounts.map(a => a.platform);
       const res = await fetch("/api/social/posts", {
@@ -95,12 +131,15 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tenantId, topic, platforms }),
       });
-      if (!res.ok) throw new Error("Failed to generate content");
+      if (!res.ok) {
+        setActionError(await readError(res, "Failed to generate agentic content."));
+        return;
+      }
       setTopic("");
       fetchData();
     } catch (error) {
       console.error(error);
-      alert("Failed to generate agentic content.");
+      setActionError("Network error while generating agentic content.");
     } finally {
       setIsLoading(false);
     }
@@ -117,6 +156,7 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
     if (!composer.trim() || composerPlatforms.length === 0) return;
 
     setIsPosting(true);
+    setActionError(null);
     try {
       const res = await fetch("/api/social/posts", {
         method: "POST",
@@ -128,37 +168,47 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
           scheduledAt: composerWhen ? new Date(composerWhen).toISOString() : undefined,
         }),
       });
-      if (!res.ok) throw new Error("Failed to create post");
+      if (!res.ok) {
+        setActionError(await readError(res, "Failed to create post."));
+        return;
+      }
       setComposer("");
       setComposerWhen("");
       fetchData();
     } catch (error) {
       console.error(error);
-      alert("Failed to create post.");
+      setActionError("Network error while creating post.");
     } finally {
       setIsPosting(false);
     }
   };
 
-  const updatePost = async (id: string, body: Record<string, unknown>) => {
+  const updatePost = async (id: string, body: Record<string, unknown>): Promise<boolean> => {
+    setActionError(null);
     try {
       const res = await fetch(`/api/social/posts/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error("Failed to update post");
+      if (!res.ok) {
+        setActionError(await readError(res, "Failed to update post."));
+        return false;
+      }
       fetchData();
+      return true;
     } catch (error) {
       console.error(error);
-      alert("Failed to update post.");
+      setActionError("Network error while updating post.");
+      return false;
     }
   };
 
-  const handleSchedule = (post: SocialPost) => {
+  const handleSchedule = async (post: SocialPost) => {
     const when = scheduleDrafts[post.id];
     if (!when) return;
-    updatePost(post.id, { scheduledAt: new Date(when).toISOString() });
+    const ok = await updatePost(post.id, { scheduledAt: new Date(when).toISOString() });
+    if (!ok) return;
     setScheduleDrafts((prev) => {
       const next = { ...prev };
       delete next[post.id];
@@ -192,18 +242,41 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
         Connect channels, compose posts, and schedule them per network.
       </p>
 
+      {loadError && (
+        <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => fetchData()}
+            className="shrink-0 rounded border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {actionError && (
+        <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          {actionError}
+        </div>
+      )}
+
       <div className="mb-8">
         <h3 className="text-sm font-medium text-gray-700 mb-3">Connected Accounts</h3>
         <div className="flex flex-wrap gap-2">
           {PLATFORMS.map(platform => {
             const isConnected = accounts.some(a => a.platform === platform);
+            const isConnecting = connectingPlatform === platform;
             return (
               <button
                 key={platform}
+                type="button"
+                disabled={isConnected || isConnecting}
                 onClick={() => !isConnected && connectAccount(platform)}
-                className={`px-4 py-2 text-xs font-semibold rounded border ${isConnected ? 'bg-blue-50 border-blue-200 text-blue-700 cursor-default' : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'}`}
+                title={isConnected ? `${platform} is connected` : isConnecting ? `Connecting ${platform}…` : `Connect ${platform}`}
+                className={`px-4 py-2 text-xs font-semibold rounded border ${isConnected ? 'bg-blue-50 border-blue-200 text-blue-700 cursor-default' : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-50'}`}
               >
-                {platform} {isConnected && "✓"}
+                {platform} {isConnected ? "✓" : isConnecting ? "…" : ""}
               </button>
             );
           })}
@@ -244,6 +317,15 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
           <button
             type="submit"
             disabled={isPosting || !composer.trim() || composerPlatforms.length === 0}
+            title={
+              accounts.length === 0
+                ? "Connect at least one social account first"
+                : composerPlatforms.length === 0
+                ? "Select at least one platform checkbox"
+                : !composer.trim()
+                ? "Write your post content first"
+                : "Save or schedule post"
+            }
             className="px-5 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
           >
             {isPosting ? "Posting…" : composerWhen ? "Schedule Post" : "Save Draft"}
@@ -269,6 +351,13 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
           <button
             type="submit"
             disabled={isLoading || !topic.trim() || accounts.length === 0}
+            title={
+              accounts.length === 0
+                ? "Connect at least one social account first"
+                : !topic.trim()
+                ? "Enter a topic to generate content"
+                : "Generate and draft social posts"
+            }
             className="px-6 py-2 bg-purple-600 text-white rounded-lg text-sm font-medium hover:bg-purple-700 disabled:opacity-50"
           >
             {isLoading ? "Researching & Writing..." : "Generate & Stage"}
@@ -342,15 +431,19 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
                     className="px-2 py-1 border rounded text-xs"
                   />
                   <button
+                    type="button"
                     onClick={() => handleSchedule(post)}
                     disabled={!scheduleDrafts[post.id]}
+                    title={scheduleDrafts[post.id] ? "Schedule this post" : "Pick a date and time first"}
                     className="px-3 py-1 bg-blue-600 text-white rounded text-xs font-medium hover:bg-blue-700 disabled:opacity-50"
                   >
                     Schedule
                   </button>
                   {post.scheduledAt && (
                     <button
+                      type="button"
                       onClick={() => handleUnschedule(post)}
+                      title="Remove scheduled time from this post"
                       className="px-3 py-1 border border-gray-300 text-gray-600 rounded text-xs hover:bg-gray-100"
                     >
                       Unschedule
@@ -358,7 +451,9 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
                   )}
                   {post.status === "DRAFT" && (
                     <button
+                      type="button"
                       onClick={() => updatePost(post.id, { status: "PUBLISHED" })}
+                      title="Mark this draft post as published"
                       className="px-3 py-1 border border-green-300 text-green-700 rounded text-xs hover:bg-green-50"
                     >
                       Mark Published

@@ -31,7 +31,28 @@ interface Offer {
   contact: { id: string; firstName: string; lastName: string | null; email: string | null } | null;
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string) => {
+  const r = await fetch(url);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error(
+      typeof body?.error === 'string' && body.error.trim()
+        ? body.error
+        : 'Failed to load offers.',
+    );
+  }
+  return body;
+};
+
+async function readError(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = await res.json();
+    if (typeof body?.error === 'string' && body.error.trim()) return body.error;
+  } catch {
+    // Non-JSON error response
+  }
+  return fallback;
+}
 
 const STATUSES = ['pending', 'countered', 'accepted', 'rejected', 'withdrawn'];
 
@@ -79,6 +100,7 @@ export default function OffersPage() {
   const [formOfferedAt, setFormOfferedAt] = useState('');
   const [formStatus, setFormStatus] = useState('pending');
   const [isSaving, setIsSaving] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Inline edit state
   const [editStatus, setEditStatus] = useState<Record<string, string>>({});
@@ -104,23 +126,31 @@ export default function OffersPage() {
   const pagination = data?.pagination;
   const properties = propData?.properties ?? [];
 
-  const patchOffer = async (id: string, body: Record<string, unknown>) => {
-    const res = await fetch(`/api/offers/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) {
-      alert('Failed to update offer.');
-      return;
+  const patchOffer = async (id: string, body: Record<string, unknown>): Promise<boolean> => {
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/offers/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        setActionError(await readError(res, 'Failed to update offer.'));
+        return false;
+      }
+      mutate();
+      return true;
+    } catch {
+      setActionError('Network error while updating offer.');
+      return false;
     }
-    mutate();
   };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formPropertyId || !formAmount) return;
     setIsSaving(true);
+    setActionError(null);
     try {
       const res = await fetch('/api/offers', {
         method: 'POST',
@@ -133,7 +163,10 @@ export default function OffersPage() {
           offeredAt: formOfferedAt ? new Date(formOfferedAt).toISOString() : null,
         }),
       });
-      if (!res.ok) throw new Error('create failed');
+      if (!res.ok) {
+        setActionError(await readError(res, 'Failed to create offer.'));
+        return;
+      }
       setFormPropertyId('');
       setFormAmount('');
       setFormTerms('');
@@ -142,7 +175,7 @@ export default function OffersPage() {
       setShowCreate(false);
       mutate();
     } catch {
-      alert('Failed to create offer.');
+      setActionError('Network error while creating offer.');
     } finally {
       setIsSaving(false);
     }
@@ -150,9 +183,14 @@ export default function OffersPage() {
 
   const handleDelete = async (id: string) => {
     if (!confirm('Delete this offer?')) return;
-    const res = await fetch(`/api/offers/${id}`, { method: 'DELETE' });
-    if (res.ok) mutate();
-    else alert('Failed to delete offer.');
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/offers/${id}`, { method: 'DELETE' });
+      if (res.ok) mutate();
+      else setActionError(await readError(res, 'Failed to delete offer.'));
+    } catch {
+      setActionError('Network error while deleting offer.');
+    }
   };
 
   const handleSaveDetail = async (o: Offer) => {
@@ -163,8 +201,12 @@ export default function OffersPage() {
     if (st) body.status = st;
     if (ca !== undefined && ca !== '') body.counterAmount = Number(ca);
     if (ct !== undefined && ct !== '') body.counterTerms = ct;
-    if (Object.keys(body).length > 0) await patchOffer(o.id, body);
-    setExpanded(null);
+    if (Object.keys(body).length === 0) {
+      setExpanded(null);
+      return;
+    }
+    const ok = await patchOffer(o.id, body);
+    if (ok) setExpanded(null);
   };
 
   return (
@@ -179,12 +221,20 @@ export default function OffersPage() {
           </p>
         </div>
         <button
+          type="button"
           onClick={() => setShowCreate((s) => !s)}
+          title={showCreate ? 'Close new offer form' : 'Create a new offer'}
           className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
         >
-          <Plus className="w-4 h-4" /> New Offer
+          <Plus className="w-4 h-4" /> {showCreate ? 'Close Form' : 'New Offer'}
         </button>
       </div>
+
+      {actionError && (
+        <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          {actionError}
+        </div>
+      )}
 
       {showCreate && (
         <form onSubmit={handleCreate} className="rounded-lg border p-4 space-y-3">
@@ -254,6 +304,7 @@ export default function OffersPage() {
             <button
               type="submit"
               disabled={isSaving || !formPropertyId || !formAmount}
+              title={!formPropertyId ? 'Select a property first' : !formAmount ? 'Enter an offer amount first' : 'Create offer'}
               className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
             >
               {isSaving ? 'Saving…' : 'Create Offer'}
@@ -293,7 +344,18 @@ export default function OffersPage() {
           <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading offers…
         </div>
       ) : error ? (
-        <p className="text-sm text-muted-foreground py-8 text-center">Failed to load offers.</p>
+        <div role="alert" className="py-8 text-center space-y-2">
+          <p className="text-sm text-red-600">
+            {error instanceof Error ? error.message : 'Failed to load offers.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => mutate()}
+            className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+          >
+            Retry
+          </button>
+        </div>
       ) : offers.length === 0 ? (
         <p className="text-sm text-muted-foreground py-8 text-center">
           No offers yet. Create one to start tracking a negotiation.
@@ -398,13 +460,17 @@ export default function OffersPage() {
 
                     <div className="flex items-center gap-2 pt-1">
                       <button
+                        type="button"
                         onClick={() => handleSaveDetail(o)}
+                        title="Save changes to this offer"
                         className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90"
                       >
                         Save
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleDelete(o.id)}
+                        title="Delete this offer"
                         className="inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs text-destructive hover:bg-destructive/10"
                       >
                         <Trash2 className="w-3 h-3" /> Delete
@@ -422,8 +488,10 @@ export default function OffersPage() {
       {pagination && pagination.totalPages > 1 && (
         <div className="flex items-center justify-center gap-2 pt-4">
           <button
+            type="button"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page <= 1}
+            title={page <= 1 ? 'Already on the first page' : 'Go to previous page'}
             className="rounded-md border px-3 py-1.5 text-sm disabled:opacity-50"
           >
             Prev
@@ -432,8 +500,10 @@ export default function OffersPage() {
             Page {pagination.page} of {pagination.totalPages}
           </span>
           <button
+            type="button"
             onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
             disabled={page >= pagination.totalPages}
+            title={page >= pagination.totalPages ? 'Already on the last page' : 'Go to next page'}
             className="rounded-md border px-3 py-1.5 text-sm disabled:opacity-50"
           >
             Next

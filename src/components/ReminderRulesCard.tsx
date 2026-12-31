@@ -17,7 +17,28 @@ interface ReminderRule {
   createdAt: string;
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string) => {
+  const r = await fetch(url);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error(
+      typeof body?.error === 'string' && body.error.trim()
+        ? body.error
+        : 'Failed to load reminder rules.',
+    );
+  }
+  return body;
+};
+
+async function readError(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = await res.json();
+    if (typeof body?.error === 'string' && body.error.trim()) return body.error;
+  } catch {
+    // Non-JSON error response
+  }
+  return fallback;
+}
 
 const STAGE_OPTIONS = ['Hot', 'New Lead', 'Nurturing', 'Closed'];
 
@@ -27,6 +48,8 @@ export default function ReminderRulesCard() {
   const [stage, setStage] = useState('');
   const [days, setDays] = useState('3');
   const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const rules = data?.rules ?? [];
   const totalMissed = rules.reduce((sum, r) => sum + r.missedCount, 0);
@@ -35,6 +58,7 @@ export default function ReminderRulesCard() {
     e.preventDefault();
     if (!name.trim()) return;
     setCreating(true);
+    setActionError(null);
     try {
       const res = await fetch('/api/reminders', {
         method: 'POST',
@@ -51,8 +75,10 @@ export default function ReminderRulesCard() {
         setDays('3');
         mutate();
       } else {
-        alert('Failed to create rule.');
+        setActionError(await readError(res, 'Failed to create reminder rule.'));
       }
+    } catch {
+      setActionError('Network error while creating reminder rule.');
     } finally {
       setCreating(false);
     }
@@ -60,9 +86,17 @@ export default function ReminderRulesCard() {
 
   async function handleDelete(id: string) {
     if (!confirm('Delete this reminder rule?')) return;
-    const res = await fetch(`/api/reminders/${id}`, { method: 'DELETE' });
-    if (res.ok) mutate();
-    else alert('Failed to delete rule.');
+    setDeletingId(id);
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/reminders/${id}`, { method: 'DELETE' });
+      if (res.ok) mutate();
+      else setActionError(await readError(res, 'Failed to delete reminder rule.'));
+    } catch {
+      setActionError('Network error while deleting reminder rule.');
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
@@ -121,14 +155,26 @@ export default function ReminderRulesCard() {
         <button
           type="submit"
           disabled={creating || !name.trim()}
+          title={!name.trim() ? 'Enter a rule name first' : 'Add reminder rule'}
           className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
         >
           <Plus className="w-4 h-4" /> {creating ? 'Adding…' : 'Add Rule'}
         </button>
       </form>
 
+      {actionError && (
+        <div
+          role="alert"
+          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
+          {actionError}
+        </div>
+      )}
+
       {error ? (
-        <p className="text-sm text-muted-foreground">Failed to load reminder rules.</p>
+        <p role="alert" className="text-sm text-red-600">
+          {error instanceof Error ? error.message : 'Failed to load reminder rules.'}
+        </p>
       ) : !data ? (
         <div className="flex items-center justify-center py-8 text-muted-foreground">
           <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading rules…
@@ -159,8 +205,9 @@ export default function ReminderRulesCard() {
               <button
                 type="button"
                 onClick={() => handleDelete(r.id)}
-                className="p-2 text-muted-foreground hover:text-destructive"
-                title="Delete rule"
+                disabled={deletingId === r.id}
+                className="p-2 text-muted-foreground hover:text-destructive disabled:opacity-50"
+                title={deletingId === r.id ? 'Deleting rule…' : 'Delete rule'}
                 aria-label={`Delete rule ${r.name}`}
               >
                 <Trash2 className="w-4 h-4" />

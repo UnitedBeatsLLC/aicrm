@@ -28,7 +28,28 @@ interface MailSend {
   template: { id: string; name: string; kind: string; subject: string | null };
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string) => {
+  const r = await fetch(url);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error(
+      typeof body?.error === 'string' && body.error.trim()
+        ? body.error
+        : 'Failed to load direct mail data.',
+    );
+  }
+  return body;
+};
+
+async function readError(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = await res.json();
+    if (typeof body?.error === 'string' && body.error.trim()) return body.error;
+  } catch {
+    // Non-JSON error response
+  }
+  return fallback;
+}
 
 const STATUS_COLOR: Record<string, string> = {
   queued: '#d97706',
@@ -63,6 +84,11 @@ export default function DirectMailCard() {
   const [sendAddress, setSendAddress] = useState('');
   const [sendSegment, setSendSegment] = useState('');
   const [queueing, setQueueing] = useState(false);
+  const [updatingSendId, setUpdatingSendId] = useState<string | null>(null);
+
+  const [templateError, setTemplateError] = useState<string | null>(null);
+  const [queueError, setQueueError] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   const templates = tData?.templates ?? [];
   const sends = sData?.sends ?? [];
@@ -71,6 +97,7 @@ export default function DirectMailCard() {
     e.preventDefault();
     if (!name.trim() || !body.trim()) return;
     setCreating(true);
+    setTemplateError(null);
     try {
       const res = await fetch('/api/mail/templates', {
         method: 'POST',
@@ -88,8 +115,10 @@ export default function DirectMailCard() {
         setBody('');
         tMutate();
       } else {
-        alert('Failed to create template.');
+        setTemplateError(await readError(res, 'Failed to create template.'));
       }
+    } catch {
+      setTemplateError('Network error while creating template.');
     } finally {
       setCreating(false);
     }
@@ -99,6 +128,7 @@ export default function DirectMailCard() {
     e.preventDefault();
     if (!sendTemplateId || !sendName.trim() || !sendAddress.trim()) return;
     setQueueing(true);
+    setQueueError(null);
     try {
       const res = await fetch('/api/mail/sends', {
         method: 'POST',
@@ -116,28 +146,43 @@ export default function DirectMailCard() {
         setSendSegment('');
         sMutate();
       } else {
-        alert('Failed to queue send.');
+        setQueueError(await readError(res, 'Failed to queue send.'));
       }
+    } catch {
+      setQueueError('Network error while queuing send.');
     } finally {
       setQueueing(false);
     }
   }
 
   async function handleStatus(send: MailSend, status: string) {
-    const res = await fetch(`/api/mail/sends/${send.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status }),
-    });
-    if (res.ok) sMutate();
-    else alert('Failed to update send.');
+    setUpdatingSendId(send.id);
+    setStatusError(null);
+    try {
+      const res = await fetch(`/api/mail/sends/${send.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      if (res.ok) sMutate();
+      else setStatusError(await readError(res, 'Failed to update send status.'));
+    } catch {
+      setStatusError('Network error while updating send status.');
+    } finally {
+      setUpdatingSendId(null);
+    }
   }
 
   async function handleDeleteTemplate(id: string) {
     if (!confirm('Delete this template?')) return;
-    const res = await fetch(`/api/mail/templates/${id}`, { method: 'DELETE' });
-    if (res.ok) tMutate();
-    else alert('Failed to delete template.');
+    setTemplateError(null);
+    try {
+      const res = await fetch(`/api/mail/templates/${id}`, { method: 'DELETE' });
+      if (res.ok) tMutate();
+      else setTemplateError(await readError(res, 'Failed to delete template.'));
+    } catch {
+      setTemplateError('Network error while deleting template.');
+    }
   }
 
   return (
@@ -202,14 +247,20 @@ export default function DirectMailCard() {
           <button
             type="submit"
             disabled={creating || !name.trim() || !body.trim()}
+            title={!name.trim() || !body.trim() ? 'Enter both a template name and body first' : 'Save mail template'}
             className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
           >
             <Plus className="w-4 h-4" /> {creating ? 'Saving…' : 'Save Template'}
           </button>
+          {templateError && (
+            <p role="alert" className="text-sm text-red-600">{templateError}</p>
+          )}
         </form>
 
         {tErr ? (
-          <p className="text-sm text-muted-foreground">Failed to load templates.</p>
+          <p role="alert" className="text-sm text-red-600">
+            {tErr instanceof Error ? tErr.message : 'Failed to load templates.'}
+          </p>
         ) : !tData ? (
           <div className="flex items-center py-4 text-muted-foreground">
             <Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading templates…
@@ -297,18 +348,27 @@ export default function DirectMailCard() {
           <button
             type="submit"
             disabled={queueing || !sendTemplateId || !sendName.trim() || !sendAddress.trim()}
+            title={!sendTemplateId || !sendName.trim() || !sendAddress.trim() ? 'Select a template and enter recipient name and address' : 'Add mail send to queue'}
             className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
           >
             <Plus className="w-4 h-4" /> {queueing ? 'Queueing…' : 'Add to Queue'}
           </button>
+          {queueError && (
+            <p role="alert" className="text-sm text-red-600">{queueError}</p>
+          )}
         </form>
       </div>
 
       {/* Send queue */}
       <div>
         <h4 className="text-sm font-medium text-muted-foreground mb-2">Send Queue</h4>
+        {statusError && (
+          <p role="alert" className="text-sm text-red-600 mb-2">{statusError}</p>
+        )}
         {sErr ? (
-          <p className="text-sm text-muted-foreground">Failed to load send queue.</p>
+          <p role="alert" className="text-sm text-red-600">
+            {sErr instanceof Error ? sErr.message : 'Failed to load send queue.'}
+          </p>
         ) : !sData ? (
           <div className="flex items-center py-4 text-muted-foreground">
             <Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading queue…
@@ -319,6 +379,7 @@ export default function DirectMailCard() {
           <div className="space-y-2">
             {sends.map((s) => {
               const color = STATUS_COLOR[s.status] ?? '#64748b';
+              const isUpdating = updatingSendId === s.id;
               return (
                 <div key={s.id} className="flex items-center gap-3 rounded-lg border p-3 text-sm">
                   <div className="flex-1 min-w-0">
@@ -345,20 +406,29 @@ export default function DirectMailCard() {
                     {s.status === 'queued' && (
                       <>
                         <button
+                          type="button"
+                          disabled={isUpdating}
+                          title="Mark this mail send as sent"
                           onClick={() => handleStatus(s, 'sent')}
-                          className="px-2.5 py-1 rounded border border-green-300 text-green-700 text-xs hover:bg-green-50"
+                          className="px-2.5 py-1 rounded border border-green-300 text-green-700 text-xs hover:bg-green-50 disabled:opacity-50"
                         >
                           Mark Sent
                         </button>
                         <button
+                          type="button"
+                          disabled={isUpdating}
+                          title="Mark this mail send as failed"
                           onClick={() => handleStatus(s, 'failed')}
-                          className="px-2.5 py-1 rounded border text-xs text-muted-foreground hover:bg-muted"
+                          className="px-2.5 py-1 rounded border text-xs text-muted-foreground hover:bg-muted disabled:opacity-50"
                         >
                           Failed
                         </button>
                         <button
+                          type="button"
+                          disabled={isUpdating}
+                          title="Cancel this queued mail send"
                           onClick={() => handleStatus(s, 'canceled')}
-                          className="px-2.5 py-1 rounded border text-xs text-muted-foreground hover:bg-muted"
+                          className="px-2.5 py-1 rounded border text-xs text-muted-foreground hover:bg-muted disabled:opacity-50"
                         >
                           Cancel
                         </button>
@@ -366,8 +436,11 @@ export default function DirectMailCard() {
                     )}
                     {s.status !== 'queued' && (
                       <button
+                        type="button"
+                        disabled={isUpdating}
+                        title="Move this send back to queued"
                         onClick={() => handleStatus(s, 'queued')}
-                        className="px-2.5 py-1 rounded border text-xs text-muted-foreground hover:bg-muted"
+                        className="px-2.5 py-1 rounded border text-xs text-muted-foreground hover:bg-muted disabled:opacity-50"
                       >
                         Requeue
                       </button>

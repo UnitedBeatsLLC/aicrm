@@ -11,24 +11,42 @@ type Workflow = {
   actions: { id: string; type: string; config: unknown; orderIndex: number }[];
 };
 
+async function readError(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = await res.json();
+    if (typeof body?.error === "string" && body.error.trim()) return body.error;
+  } catch {
+    // Non-JSON error response
+  }
+  return fallback;
+}
+
 export default function WorkflowManager({ tenantId }: { tenantId: string }) {
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [prompt, setPrompt] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
 
     const fetchWorkflows = async () => {
       try {
+        setLoadError(null);
         const res = await fetch(`/api/workflows?tenantId=${tenantId}`);
-        if (!res.ok) throw new Error("Failed to fetch workflows");
+        if (!res.ok) {
+          const msg = await readError(res, "Failed to load workflows.");
+          if (isMounted) setLoadError(msg);
+          return;
+        }
         const data = await res.json();
         if (isMounted) {
-          setWorkflows(data.workflows);
+          setWorkflows(data.workflows ?? []);
         }
       } catch (error) {
         console.error(error);
+        if (isMounted) setLoadError("Network error while loading workflows.");
       }
     };
 
@@ -44,6 +62,7 @@ export default function WorkflowManager({ tenantId }: { tenantId: string }) {
     if (!prompt.trim()) return;
 
     setIsLoading(true);
+    setActionError(null);
     try {
       const res = await fetch("/api/workflows", {
         method: "POST",
@@ -51,18 +70,21 @@ export default function WorkflowManager({ tenantId }: { tenantId: string }) {
         body: JSON.stringify({ tenantId, prompt }),
       });
 
-      if (!res.ok) throw new Error("Failed to generate workflow");
+      if (!res.ok) {
+        setActionError(await readError(res, "Failed to generate workflow. Please try again."));
+        return;
+      }
 
       setPrompt("");
       // Refresh list after generation
       const refreshRes = await fetch(`/api/workflows?tenantId=${tenantId}`);
       if (refreshRes.ok) {
         const data = await refreshRes.json();
-        setWorkflows(data.workflows);
+        setWorkflows(data.workflows ?? []);
       }
     } catch (error) {
       console.error(error);
-      alert("Failed to generate workflow. Please try again.");
+      setActionError("Network error while generating workflow. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -84,21 +106,30 @@ export default function WorkflowManager({ tenantId }: { tenantId: string }) {
             placeholder='e.g., "If a lead replies Yes, update their stage to Hot and email the broker"'
             className="flex-1 px-4 py-2 border rounded-lg text-sm"
             disabled={isLoading}
+            aria-label="Workflow description"
           />
           <button
             type="submit"
             disabled={isLoading || !prompt.trim()}
+            title={!prompt.trim() ? "Describe the workflow you want first" : "Generate workflow"}
             className="px-6 py-2 bg-black text-white rounded-lg text-sm font-medium hover:bg-gray-800 disabled:opacity-50"
           >
             {isLoading ? "Generating..." : "Generate Workflow"}
           </button>
         </div>
+        {actionError && (
+          <p role="alert" className="mt-2 text-sm text-red-600">{actionError}</p>
+        )}
       </form>
+
+      {loadError && (
+        <p role="alert" className="mb-4 text-sm text-red-600">{loadError}</p>
+      )}
 
       <div className="space-y-4">
         <h3 className="font-medium text-gray-900">Active Workflows</h3>
-        {workflows.length === 0 ? (
-          <p className="text-sm text-gray-500 italic">No workflows created yet.</p>
+        {loadError ? null : workflows.length === 0 ? (
+          <p className="text-sm text-gray-500 italic">No workflows created yet. Describe an automation above to get started.</p>
         ) : (
           workflows.map((wf) => (
             <div key={wf.id} className="p-4 border border-gray-100 rounded-lg bg-gray-50">
@@ -116,7 +147,7 @@ export default function WorkflowManager({ tenantId }: { tenantId: string }) {
                 <div>
                   <h5 className="text-xs font-semibold text-gray-500 uppercase mb-1">Triggers</h5>
                   <ul className="text-sm space-y-1">
-                    {wf.triggers.map((t) => (
+                    {(wf.triggers ?? []).map((t) => (
                       <li key={t.id} className="bg-white px-2 py-1 rounded border border-gray-200 shadow-sm">
                         ⚡ {t.type} {t.config ? <span className="text-xs text-gray-400">({String(JSON.stringify(t.config))})</span> : null}
                       </li>
@@ -126,7 +157,7 @@ export default function WorkflowManager({ tenantId }: { tenantId: string }) {
                 <div>
                   <h5 className="text-xs font-semibold text-gray-500 uppercase mb-1">Actions</h5>
                   <ul className="text-sm space-y-1">
-                    {wf.actions.map((a) => (
+                    {(wf.actions ?? []).map((a) => (
                       <li key={a.id} className="bg-white px-2 py-1 rounded border border-gray-200 shadow-sm">
                         ➡️ {a.type} {a.config ? <span className="text-xs text-gray-400">({String(JSON.stringify(a.config))})</span> : null}
                       </li>

@@ -13,6 +13,9 @@ export async function GET(
   const auth = await requirePermission('tasks', 'read');
   if (auth instanceof NextResponse) return auth;
   const session = auth.session;
+  if (!session.agentId) {
+    return NextResponse.json({ error: 'A session with an agent is required' }, { status: 401 });
+  }
 
   const { id } = await params;
 
@@ -41,6 +44,9 @@ export async function PATCH(
   const auth = await requirePermission('tasks', 'update');
   if (auth instanceof NextResponse) return auth;
   const session = auth.session;
+  if (!session.agentId) {
+    return NextResponse.json({ error: 'A session with an agent is required' }, { status: 401 });
+  }
 
   const { id } = await params;
 
@@ -95,6 +101,9 @@ export async function DELETE(
   const auth = await requirePermission('tasks', 'delete');
   if (auth instanceof NextResponse) return auth;
   const session = auth.session;
+  if (!session.agentId) {
+    return NextResponse.json({ error: 'A session with an agent is required' }, { status: 401 });
+  }
 
   const { id } = await params;
 

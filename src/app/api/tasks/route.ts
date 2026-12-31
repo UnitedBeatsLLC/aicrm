@@ -6,6 +6,9 @@ export async function GET(request: NextRequest) {
   const auth = await requirePermission('tasks', 'read');
   if (auth instanceof NextResponse) return auth;
   const session = auth.session;
+  if (!session.agentId) {
+    return NextResponse.json({ tasks: [] });
+  }
 
   const { searchParams } = new URL(request.url);
   const status = searchParams.get('status');
@@ -50,6 +53,12 @@ export async function POST(request: NextRequest) {
   const auth = await requirePermission('tasks', 'create');
   if (auth instanceof NextResponse) return auth;
   const session = auth.session;
+  if (!session.agentId) {
+    return NextResponse.json(
+      { error: 'Agent profile required to create tasks' },
+      { status: 400 }
+    );
+  }
 
   try {
     let body;

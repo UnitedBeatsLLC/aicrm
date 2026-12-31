@@ -16,19 +16,36 @@ type Funnel = {
   pages: LandingPage[];
 };
 
+async function readError(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = await res.json();
+    if (typeof body?.error === "string" && body.error.trim()) return body.error;
+  } catch {
+    // Non-JSON error response
+  }
+  return fallback;
+}
+
 export default function FunnelBuilder({ tenantId }: { tenantId: string }) {
   const [funnels, setFunnels] = useState<Funnel[]>([]);
   const [newFunnelName, setNewFunnelName] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const fetchFunnels = useCallback(async () => {
     try {
+      setLoadError(null);
       const res = await fetch(`/api/funnels?tenantId=${tenantId}`);
-      if (!res.ok) throw new Error("Failed to fetch funnels");
+      if (!res.ok) {
+        setLoadError(await readError(res, "Failed to load funnels."));
+        return;
+      }
       const data = await res.json();
-      setFunnels(data.funnels);
+      setFunnels(data.funnels ?? []);
     } catch (error) {
       console.error(error);
+      setLoadError("Network error while loading funnels.");
     }
   }, [tenantId]);
 
@@ -36,12 +53,18 @@ export default function FunnelBuilder({ tenantId }: { tenantId: string }) {
     let isMounted = true;
     const loadData = async () => {
       try {
+        setLoadError(null);
         const res = await fetch(`/api/funnels?tenantId=${tenantId}`);
-        if (!res.ok) throw new Error("Failed to fetch funnels");
+        if (!res.ok) {
+          const msg = await readError(res, "Failed to load funnels.");
+          if (isMounted) setLoadError(msg);
+          return;
+        }
         const data = await res.json();
-        if (isMounted) setFunnels(data.funnels);
+        if (isMounted) setFunnels(data.funnels ?? []);
       } catch (error) {
         console.error(error);
+        if (isMounted) setLoadError("Network error while loading funnels.");
       }
     };
     loadData();
@@ -53,6 +76,7 @@ export default function FunnelBuilder({ tenantId }: { tenantId: string }) {
     if (!newFunnelName.trim()) return;
 
     setIsLoading(true);
+    setActionError(null);
     try {
       const res = await fetch("/api/funnels", {
         method: "POST",
@@ -60,12 +84,15 @@ export default function FunnelBuilder({ tenantId }: { tenantId: string }) {
         body: JSON.stringify({ tenantId, name: newFunnelName }),
       });
 
-      if (!res.ok) throw new Error("Failed to create funnel");
+      if (!res.ok) {
+        setActionError(await readError(res, "Failed to create funnel."));
+        return;
+      }
       setNewFunnelName("");
       fetchFunnels();
     } catch (error) {
       console.error(error);
-      alert("Failed to create funnel.");
+      setActionError("Network error while creating funnel.");
     } finally {
       setIsLoading(false);
     }
@@ -85,22 +112,40 @@ export default function FunnelBuilder({ tenantId }: { tenantId: string }) {
             value={newFunnelName}
             onChange={(e) => setNewFunnelName(e.target.value)}
             placeholder="e.g., 123 Main St Open House"
+            aria-label="Funnel name"
             className="flex-1 px-4 py-2 border rounded-lg text-sm"
             disabled={isLoading}
           />
           <button
             type="submit"
             disabled={isLoading || !newFunnelName.trim()}
+            title={!newFunnelName.trim() ? "Enter a funnel name first" : "Create funnel"}
             className="px-6 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
           >
             {isLoading ? "Creating..." : "Create Funnel"}
           </button>
         </div>
+        {actionError && (
+          <p role="alert" className="mt-2 text-sm text-red-600">{actionError}</p>
+        )}
       </form>
 
+      {loadError && (
+        <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => fetchFunnels()}
+            className="shrink-0 rounded border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       <div className="space-y-4">
-        {funnels.length === 0 ? (
-          <p className="text-sm text-gray-500 italic">No funnels created yet.</p>
+        {loadError ? null : funnels.length === 0 ? (
+          <p className="text-sm text-gray-500 italic">No funnels created yet. Enter a name above to create your first funnel.</p>
         ) : (
           funnels.map((funnel) => (
             <div key={funnel.id} className="p-4 border border-gray-100 rounded-lg bg-gray-50 flex flex-col gap-3">
@@ -109,7 +154,7 @@ export default function FunnelBuilder({ tenantId }: { tenantId: string }) {
                 {funnel.domain && <span className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded">{funnel.domain}</span>}
               </div>
               <div className="pl-4 border-l-2 border-gray-200 space-y-2">
-                {funnel.pages.map((page) => (
+                {(funnel.pages ?? []).map((page) => (
                   <div key={page.id} className="flex items-center justify-between bg-white p-2 rounded shadow-sm border border-gray-100">
                     <span className="text-sm font-medium text-gray-700">{page.name} <span className="text-gray-400 font-normal">({page.slug})</span></span>
                     <span className={`text-xs px-2 py-1 rounded-full ${page.published ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
