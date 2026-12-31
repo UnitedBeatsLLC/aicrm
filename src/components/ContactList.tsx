@@ -112,6 +112,8 @@ export default function ContactList() {
   } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -135,7 +137,7 @@ export default function ContactList() {
     `/api/contacts?${params}`,
     fetcher
   );
-  const { data: me } = useSWR<{ role?: string }>(
+  const { data: me, isLoading: meLoading } = useSWR<{ role?: string }>(
     '/api/auth/me',
     async (url: string) => {
       const res = await fetch(url);
@@ -145,7 +147,12 @@ export default function ContactList() {
     { revalidateOnFocus: false, shouldRetryOnError: false }
   );
 
-  const canDeleteContact = me?.role ? can(me.role, 'contacts', 'delete') : true;
+  const canDeleteContact = me?.role ? can(me.role, 'contacts', 'delete') : false;
+  const deleteDisabledReason = meLoading
+    ? 'Checking delete permission...'
+    : !me?.role
+      ? 'Sign in with an admin role to delete contacts'
+      : 'Deleting contacts requires an admin role';
 
   const loadError = error instanceof Error ? error.message : error ? 'Failed to load contacts' : null;
   const contacts = data?.contacts ?? [];
@@ -234,7 +241,12 @@ export default function ContactList() {
 
   const handleDelete = async (contact: Contact) => {
     const displayName = getDisplayName(contact);
-    if (!confirm(`Are you sure you want to delete ${displayName}?`)) return;
+    if (confirmDeleteId !== contact.id) {
+      setConfirmDeleteId(contact.id);
+      setActionError(null);
+      return;
+    }
+    setDeletingId(contact.id);
     setActionError(null);
     try {
       const res = await fetch(`/api/contacts/${contact.id}`, { method: 'DELETE' });
@@ -242,12 +254,15 @@ export default function ContactList() {
         setActionError(await readError(res, `Failed to delete ${displayName} (${res.status})`));
         return;
       }
+      setConfirmDeleteId(null);
       if (contacts.length === 1 && page > 1) {
         setPage((p) => Math.max(1, p - 1));
       }
       await mutate();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : `Network error while deleting ${displayName}`);
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -826,37 +841,62 @@ export default function ContactList() {
                         {contact.source || '—'}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditError(null);
-                              setEditingContact({
-                                ...contact,
-                                lastName: contact.lastName ?? '',
-                              });
-                            }}
-                            title={`Edit ${displayName}`}
-                            aria-label={`Edit ${displayName}`}
-                            className="p-1 text-gray-400 hover:text-gray-600"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(contact)}
-                            disabled={!canDeleteContact}
-                            title={
-                              !canDeleteContact
-                                ? 'Deleting contacts requires an admin role'
-                                : `Delete ${displayName}`
-                            }
-                            aria-label={`Delete ${displayName}`}
-                            className="p-1 text-gray-400 hover:text-red-600 disabled:opacity-40 disabled:hover:text-gray-400"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                        {confirmDeleteId === contact.id ? (
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(contact)}
+                              disabled={!canDeleteContact || deletingId === contact.id}
+                              title={`Confirm deleting ${displayName}`}
+                              aria-label={`Confirm deleting ${displayName}`}
+                              className="px-2 py-1 rounded bg-red-600 text-white text-xs font-medium hover:bg-red-700 disabled:opacity-50"
+                            >
+                              {deletingId === contact.id ? 'Deleting...' : 'Confirm'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              disabled={deletingId === contact.id}
+                              title="Cancel delete"
+                              aria-label={`Cancel deleting ${displayName}`}
+                              className="px-2 py-1 rounded border border-gray-300 text-gray-600 text-xs hover:bg-gray-100 disabled:opacity-50"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditError(null);
+                                setEditingContact({
+                                  ...contact,
+                                  lastName: contact.lastName ?? '',
+                                });
+                              }}
+                              title={`Edit ${displayName}`}
+                              aria-label={`Edit ${displayName}`}
+                              className="p-1 text-gray-400 hover:text-gray-600"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(contact)}
+                              disabled={!canDeleteContact || meLoading}
+                              title={
+                                !canDeleteContact || meLoading
+                                  ? deleteDisabledReason
+                                  : `Delete ${displayName}`
+                              }
+                              aria-label={`Delete ${displayName}`}
+                              className="p-1 text-gray-400 hover:text-red-600 disabled:opacity-40 disabled:hover:text-gray-400"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

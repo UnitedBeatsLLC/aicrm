@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
+import {
+  parsePropertyCreate,
+  parsePropertyStatusStrict,
+  parsePropertyTypeStrict,
+} from '@/lib/crm/validate';
 
 export async function GET(request: NextRequest) {
   const auth = await requirePermission('properties', 'read');
@@ -19,9 +24,21 @@ export async function GET(request: NextRequest) {
   const where: Record<string, unknown> = {
     brokerageId: session.brokerageId,
   };
-  if (status) where.status = status;
-  if (propertyType) where.propertyType = propertyType;
-  if (city) where.city = { contains: city };
+  if (status) {
+    const parsedStatus = parsePropertyStatusStrict(status);
+    if (!parsedStatus.ok) {
+      return NextResponse.json({ error: parsedStatus.error }, { status: 400 });
+    }
+    where.status = parsedStatus.value;
+  }
+  if (propertyType) {
+    const parsedType = parsePropertyTypeStrict(propertyType);
+    if (!parsedType.ok) {
+      return NextResponse.json({ error: parsedType.error }, { status: 400 });
+    }
+    where.propertyType = parsedType.value;
+  }
+  if (city && city.trim()) where.city = { contains: city.trim() };
 
   try {
     const [properties, total] = await Promise.all([
@@ -72,72 +89,90 @@ export async function POST(request: NextRequest) {
   const session = auth.session; // narrowed: brokerageId is a non-empty string
 
   try {
-    let body;
+    let body: unknown;
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-    }
-    const {
-      mlsNumber,
-      address,
-      city,
-      state,
-      zip,
-      propertyType,
-      listPrice,
-      bedrooms,
-      bathrooms,
-      squareFeet,
-      lotSize,
-      yearBuilt,
-      description,
-      status,
-      listingAgentId,
-      contactId,
-      source,
-      mlsStatus,
-    } = body;
-
-    if (!address || !city || !state) {
-      return NextResponse.json(
-        { error: 'Address, city, and state are required' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
 
-    if (contactId) {
-      const contact = await prisma.contact.findUnique({ where: { id: contactId } });
-      if (!contact) return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
+    const parsed = parsePropertyCreate(body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+    const data = parsed.value;
+
+    if (data.contactId) {
+      const brokerage = await prisma.brokerage.findUnique({
+        where: { id: session.brokerageId },
+        select: { tenantId: true },
+      });
+      const contact = brokerage
+        ? await prisma.contact.findFirst({
+            where: { id: data.contactId, tenantId: brokerage.tenantId },
+            select: { id: true },
+          })
+        : null;
+      if (!contact) {
+        return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
+      }
+    }
+
+    let resolvedListingAgentId: string | null = null;
+    if (data.listingAgentId) {
+      const agent = await prisma.agent.findFirst({
+        where: { id: data.listingAgentId, brokerageId: session.brokerageId },
+        select: { id: true },
+      });
+      if (!agent) {
+        return NextResponse.json({ error: 'Listing agent not found' }, { status: 404 });
+      }
+      resolvedListingAgentId = agent.id;
+    } else if (session.agentId) {
+      const fallbackAgent = await prisma.agent.findFirst({
+        where: { id: session.agentId, brokerageId: session.brokerageId },
+        select: { id: true },
+      });
+      resolvedListingAgentId = fallbackAgent?.id ?? null;
     }
 
     const property = await prisma.property.create({
       data: {
         brokerageId: session.brokerageId,
-        mlsNumber: mlsNumber || null,
-        address,
-        city,
-        state,
-        zip: zip || '',
-        propertyType: propertyType || 'single_family',
-        listPrice: listPrice || null,
-        bedrooms: bedrooms || null,
-        bathrooms: bathrooms || null,
-        squareFeet: squareFeet || null,
-        lotSize: lotSize || null,
-        yearBuilt: yearBuilt || null,
-        description: description || null,
-        status: status || 'active',
-        listingAgentId: listingAgentId || session.agentId,
-        contactId: contactId || null,
-        source: source || 'manual',
-        mlsStatus: mlsStatus || status || 'active',
+        mlsNumber: data.mlsNumber,
+        mlsProvider: data.mlsProvider,
+        address: data.address,
+        city: data.city,
+        state: data.state,
+        zip: data.zip,
+        propertyType: data.propertyType,
+        listPrice: data.listPrice,
+        bedrooms: data.bedrooms,
+        bathrooms: data.bathrooms,
+        squareFeet: data.squareFeet,
+        lotSize: data.lotSize,
+        yearBuilt: data.yearBuilt,
+        description: data.description,
+        status: data.status,
+        listingAgentId: resolvedListingAgentId,
+        contactId: data.contactId,
+        source: data.source,
+        mlsStatus: data.mlsStatus,
+        listedDate: data.listedDate,
+        soldDate: data.soldDate,
+        soldPrice: data.soldPrice,
       },
       include: { images: true },
     });
 
     return NextResponse.json({ property }, { status: 201 });
   } catch (error) {
+    if ((error as { code?: string })?.code === 'P2002') {
+      return NextResponse.json(
+        { error: 'A property with this MLS number already exists' },
+        { status: 409 }
+      );
+    }
     console.error('Error creating property:', error);
     return NextResponse.json(
       { error: 'Failed to create property' },

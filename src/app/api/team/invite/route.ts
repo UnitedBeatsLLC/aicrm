@@ -2,14 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
 import { sendEmail } from '@/lib/mailer';
+import { buildAuthUrl, isPlainObject, normalizeEmail } from '@/lib/auth/validate';
 import crypto from 'crypto';
 
 /**
  * Team invite flow:
- * 1. Admin submits email + optional team
+ * 1. Admin submits email (+ optional team)
  * 2. Generates a secure invite token
- * 3. Sends email with registration link containing the token
- * 4. User registers via /register?invite=TOKEN
+ * 3. Sends email with registration link containing the token (including BASE_PATH)
+ * 4. User registers via /aicrm/register?invite=TOKEN
  */
 export async function POST(request: NextRequest) {
   // requirePermission (team.manage): only roles with team management can invite.
@@ -22,19 +23,36 @@ export async function POST(request: NextRequest) {
   const { session } = auth;
 
   try {
-    let body;
+    let body: unknown;
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { email } = body;
 
+    if (!isPlainObject(body)) {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+
+    const email = normalizeEmail(body.email);
     if (!email) {
       return NextResponse.json(
-        { error: 'Email is required' },
+        { error: 'A valid email address is required' },
         { status: 400 }
       );
+    }
+
+    if (body.teamId !== undefined && body.teamId !== null && body.teamId !== '') {
+      if (typeof body.teamId !== 'string') {
+        return NextResponse.json({ error: 'Invalid teamId' }, { status: 400 });
+      }
+      const team = await prisma.team.findFirst({
+        where: { id: body.teamId, brokerageId: session.brokerageId },
+        select: { id: true },
+      });
+      if (!team) {
+        return NextResponse.json({ error: 'Team not found' }, { status: 404 });
+      }
     }
 
     // Check if already a member
@@ -58,25 +76,32 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    const baseUrl = process.env.APP_URL || 'http://localhost:3000';
-    const inviteLink = `${baseUrl}/register?invite=${token}&email=${encodeURIComponent(email)}`;
+    const inviteLink = buildAuthUrl(`/register?invite=${token}&email=${encodeURIComponent(email)}`);
 
     const broker = await prisma.brokerage.findUnique({
       where: { id: session.brokerageId },
       select: { name: true },
     });
 
-    await sendEmail({
+    const sent = await sendEmail({
       to: email,
       subject: `You're invited to join ${broker?.name || 'our brokerage'} on AiCRM`,
       text: `You've been invited to join ${broker?.name || 'our brokerage'} on AiCRM.\n\nClick the link below to create your account:\n${inviteLink}\n\nThis invite expires in 24 hours.`,
     });
 
+    if (!sent.success) {
+      await prisma.verificationToken.deleteMany({ where: { identifier: `invite:${email}`, token } });
+      return NextResponse.json(
+        { error: 'Failed to send invitation email' },
+        { status: 502 }
+      );
+    }
+
     return NextResponse.json(
       {
         success: true,
         message: `Invitation sent to ${email}`,
-        token, // Returned in dev so it can be tested without email
+        ...(process.env.NODE_ENV !== 'production' ? { token } : {}),
       },
       { status: 201 }
     );

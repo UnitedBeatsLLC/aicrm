@@ -21,7 +21,14 @@ interface SecretsResponse {
   categories: { value: string; label: string; icon: string }[];
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string) => {
+  const r = await fetch(url);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error((body as { error?: string })?.error || 'Failed to load vault secrets');
+  }
+  return body as SecretsResponse;
+};
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   api_key: <Key className="w-5 h-5" />,
@@ -40,12 +47,17 @@ const CATEGORY_COLORS: Record<string, string> = {
 };
 
 export default function Vault() {
-  const { data, isLoading, mutate } = useSWR<SecretsResponse>('/api/secrets', fetcher);
+  const { data, error, isLoading, mutate } = useSWR<SecretsResponse>('/api/secrets', fetcher);
   const [activeCategory, setActiveCategory] = useState('api_key');
   const [showAdd, setShowAdd] = useState(false);
   const [revealed, setRevealed] = useState<string | null>(null);
   const [revealedValue, setRevealedValue] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [form, setForm] = useState({
     label: '', value: '', url: '', username: '', description: '',
   });
@@ -55,26 +67,36 @@ export default function Vault() {
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
+    setFormError(null);
     try {
-      await fetch('/api/secrets', {
+      const metadata: Record<string, string> = {};
+      if (form.url.trim()) metadata.url = form.url.trim();
+      if (form.username.trim()) metadata.username = form.username.trim();
+      if (form.description.trim()) metadata.description = form.description.trim();
+
+      const res = await fetch('/api/secrets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           category: activeCategory,
           label: form.label,
           value: form.value,
-          metadata: {
-            url: form.url || undefined,
-            username: form.username || undefined,
-            description: form.description || undefined,
-          },
+          metadata: Object.keys(metadata).length > 0 ? metadata : null,
         }),
       });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFormError((body as { error?: string })?.error || 'Failed to store secret.');
+        return;
+      }
       setShowAdd(false);
       setForm({ label: '', value: '', url: '', username: '', description: '' });
       mutate();
-    } catch (err) {
-      console.error('Failed to add secret', err);
+    } catch {
+      setFormError('Network error while saving secret.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -84,33 +106,55 @@ export default function Vault() {
       setRevealedValue('');
       return;
     }
+    setActionError(null);
     try {
       const res = await fetch(`/api/secrets/${secret.id}`);
-      const data = await res.json();
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError((body as { error?: string })?.error || 'Failed to reveal secret value.');
+        return;
+      }
+      if (typeof body.value !== 'string') {
+        setActionError('Secret value unavailable.');
+        return;
+      }
       setRevealed(secret.id);
-      setRevealedValue(data.value);
-    } catch (err) {
-      console.error('Failed to reveal', err);
+      setRevealedValue(body.value);
+    } catch {
+      setActionError('Network error while revealing secret.');
     }
   };
 
-  const handleCopy = async (value: string) => {
+  const handleCopy = async (secretId: string, value: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setCopiedId(secretId);
+      setTimeout(() => setCopiedId((prev) => (prev === secretId ? null : prev)), 1500);
     } catch {
-      // clipboard unavailable
+      setActionError('Clipboard unavailable in this browser.');
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this secret permanently?')) return;
+    setActionError(null);
+    setDeletingId(id);
     try {
-      await fetch(`/api/secrets/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/secrets/${id}`, { method: 'DELETE' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError((body as { error?: string })?.error || 'Failed to delete secret.');
+        return;
+      }
+      if (revealed === id) {
+        setRevealed(null);
+        setRevealedValue('');
+      }
+      setConfirmDeleteId(null);
       mutate();
-    } catch (err) {
-      console.error('Failed to delete', err);
+    } catch {
+      setActionError('Network error while deleting secret.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -127,18 +171,36 @@ export default function Vault() {
           </div>
         </div>
         <button
-          onClick={() => setShowAdd(true)}
+          type="button"
+          onClick={() => {
+            setFormError(null);
+            setShowAdd(true);
+          }}
           className="flex items-center gap-1 px-3 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700"
         >
           <Plus className="w-4 h-4" /> Add Secret
         </button>
       </div>
 
+      {actionError && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-xs font-medium underline hover:no-underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Category tabs */}
       <div className="flex flex-wrap gap-2">
         {categories.map((cat) => (
           <button
             key={cat.value}
+            type="button"
             onClick={() => setActiveCategory(cat.value)}
             className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm border transition ${
               activeCategory === cat.value
@@ -158,10 +220,15 @@ export default function Vault() {
       {/* Add modal */}
       {showAdd && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-surface rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="vault-add-title"
+            className="bg-surface rounded-xl shadow-xl w-full max-w-md p-6 space-y-4"
+          >
             <div className="flex justify-between items-center">
-              <h3 className="font-bold text-lg">
-                Add to {categories.find((c) => c.value === activeCategory)?.label}
+              <h3 id="vault-add-title" className="font-bold text-lg">
+                Add to {categories.find((c) => c.value === activeCategory)?.label || 'Vault'}
               </h3>
               <button
                 type="button"
@@ -177,6 +244,7 @@ export default function Vault() {
               <input
                 type="text"
                 placeholder="Label (e.g., 'Google Gemini', 'Facebook Page', 'Gmail')"
+                aria-label="Secret label"
                 value={form.label}
                 onChange={(e) => setForm({ ...form, label: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
@@ -185,6 +253,7 @@ export default function Vault() {
               />
               <textarea
                 placeholder="Secret value (key, token, password, or note)"
+                aria-label="Secret value"
                 value={form.value}
                 onChange={(e) => setForm({ ...form, value: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
@@ -195,6 +264,7 @@ export default function Vault() {
                 <input
                   type="text"
                   placeholder="URL (optional)"
+                  aria-label="URL (optional)"
                   value={form.url}
                   onChange={(e) => setForm({ ...form, url: e.target.value })}
                   className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
@@ -202,6 +272,7 @@ export default function Vault() {
                 <input
                   type="text"
                   placeholder="Username (optional)"
+                  aria-label="Username (optional)"
                   value={form.username}
                   onChange={(e) => setForm({ ...form, username: e.target.value })}
                   className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
@@ -210,10 +281,14 @@ export default function Vault() {
               <input
                 type="text"
                 placeholder="Description (optional)"
+                aria-label="Description (optional)"
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
               />
+              {formError && (
+                <p role="alert" className="text-sm text-red-600">{formError}</p>
+              )}
               <div className="flex gap-2 justify-end">
                 <button
                   type="button"
@@ -224,9 +299,10 @@ export default function Vault() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700"
+                  disabled={submitting}
+                  className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700 disabled:opacity-50"
                 >
-                  Store Securely
+                  {submitting ? 'Saving...' : 'Store Securely'}
                 </button>
               </div>
             </form>
@@ -237,6 +313,17 @@ export default function Vault() {
       {/* Secret list */}
       {isLoading ? (
         <div className="text-center text-gray-400 py-8">Loading vault...</div>
+      ) : error ? (
+        <div role="alert" className="text-center py-8 space-y-2">
+          <p className="text-red-600 text-sm">{(error as Error).message}</p>
+          <button
+            type="button"
+            onClick={() => mutate()}
+            className="px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg hover:bg-gray-50"
+          >
+            Retry
+          </button>
+        </div>
       ) : secrets.length === 0 ? (
         <div className="bg-surface border border-gray-200 rounded-xl p-8 text-center text-gray-400 text-sm">
           No secrets in this section. Click &quot;Add Secret&quot; to store one securely.
@@ -250,7 +337,7 @@ export default function Vault() {
             >
               <div className="flex items-center gap-3 min-w-0">
                 <span className={`p-2 rounded-lg border ${CATEGORY_COLORS[secret.category] || CATEGORY_COLORS.other}`}>
-                  {CATEGORY_ICONS[secret.category]}
+                  {CATEGORY_ICONS[secret.category] || <Box className="w-5 h-5" />}
                 </span>
                 <div className="min-w-0">
                   <p className="font-medium text-sm text-gray-900 truncate">{secret.label}</p>
@@ -266,12 +353,12 @@ export default function Vault() {
                       </code>
                       <button
                         type="button"
-                        onClick={() => handleCopy(revealedValue)}
+                        onClick={() => handleCopy(secret.id, revealedValue)}
                         className="p-1 text-gray-400 hover:text-gray-600"
-                        title={copied ? 'Copied' : 'Copy secret value'}
+                        title={copiedId === secret.id ? 'Copied' : 'Copy secret value'}
                         aria-label={`Copy ${secret.label}`}
                       >
-                        {copied ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
+                        {copiedId === secret.id ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
                       </button>
                     </div>
                   ) : (
@@ -289,15 +376,39 @@ export default function Vault() {
                 >
                   {revealed === secret.id ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(secret.id)}
-                  className="p-2 text-gray-400 hover:text-red-500"
-                  title="Delete"
-                  aria-label={`Delete ${secret.label}`}
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                {confirmDeleteId === secret.id ? (
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={deletingId === secret.id}
+                      onClick={() => handleDelete(secret.id)}
+                      className="px-2 py-1 text-xs font-medium bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50"
+                    >
+                      {deletingId === secret.id ? 'Deleting...' : 'Confirm'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingId === secret.id}
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="px-2 py-1 text-xs border border-gray-300 rounded hover:bg-gray-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionError(null);
+                      setConfirmDeleteId(secret.id);
+                    }}
+                    className="p-2 text-gray-400 hover:text-red-500"
+                    title="Delete"
+                    aria-label={`Delete ${secret.label}`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
           ))}

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parseTeamCreate } from '@/lib/crm/validate';
 
 export async function GET() {
   const auth = await requirePermission('team', 'read');
@@ -33,6 +34,9 @@ export async function GET() {
     const teams = await prisma.team.findMany({
       where: { brokerageId: session.brokerageId },
       include: {
+        leadAgent: {
+          select: { id: true, user: { select: { id: true, name: true, email: true } } },
+        },
         agents: {
           include: {
             user: { select: { name: true, email: true } },
@@ -59,32 +63,61 @@ export async function POST(request: NextRequest) {
   const session = auth.session; // narrowed: brokerageId is a non-empty string
 
   try {
-    let body;
+    let body: unknown;
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { name, leadAgentId } = body;
 
-    if (!name) {
-      return NextResponse.json(
-        { error: 'Team name is required' },
-        { status: 400 }
-      );
+    const parsed = parseTeamCreate(body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+    const { name, leadAgentId } = parsed.value;
+    const rawObj = body as Record<string, unknown>;
+    const leadExplicitlyCleared = 'leadAgentId' in rawObj && (rawObj.leadAgentId === null || rawObj.leadAgentId === '');
+
+    let resolvedLeadAgentId: string | null = null;
+    if (leadAgentId) {
+      const leadAgent = await prisma.agent.findFirst({
+        where: { id: leadAgentId, brokerageId: session.brokerageId },
+        select: { id: true },
+      });
+      if (!leadAgent) {
+        return NextResponse.json({ error: 'Lead agent not found' }, { status: 404 });
+      }
+      resolvedLeadAgentId = leadAgent.id;
+    } else if (!leadExplicitlyCleared && session.agentId) {
+      const fallbackAgent = await prisma.agent.findFirst({
+        where: { id: session.agentId, brokerageId: session.brokerageId, ledTeam: null },
+        select: { id: true },
+      });
+      resolvedLeadAgentId = fallbackAgent?.id ?? null;
     }
 
     const team = await prisma.team.create({
       data: {
         name,
         brokerageId: session.brokerageId,
-        leadAgentId: leadAgentId || session.agentId,
+        leadAgentId: resolvedLeadAgentId,
       },
-      include: { agents: true },
+      include: {
+        leadAgent: {
+          select: { id: true, user: { select: { id: true, name: true, email: true } } },
+        },
+        agents: true,
+      },
     });
 
     return NextResponse.json({ team }, { status: 201 });
   } catch (error) {
+    if ((error as { code?: string })?.code === 'P2002') {
+      return NextResponse.json(
+        { error: 'This agent already leads another team' },
+        { status: 409 }
+      );
+    }
     console.error('Error creating team:', error);
     return NextResponse.json(
       { error: 'Failed to create team' },

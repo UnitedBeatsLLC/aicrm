@@ -85,6 +85,8 @@ export default function DirectMailCard() {
   const [sendSegment, setSendSegment] = useState('');
   const [queueing, setQueueing] = useState(false);
   const [updatingSendId, setUpdatingSendId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingTemplateId, setDeletingTemplateId] = useState<string | null>(null);
 
   const [templateError, setTemplateError] = useState<string | null>(null);
   const [queueError, setQueueError] = useState<string | null>(null);
@@ -174,14 +176,24 @@ export default function DirectMailCard() {
   }
 
   async function handleDeleteTemplate(id: string) {
-    if (!confirm('Delete this template?')) return;
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      return;
+    }
+    setDeletingTemplateId(id);
     setTemplateError(null);
     try {
       const res = await fetch(`/api/mail/templates/${id}`, { method: 'DELETE' });
-      if (res.ok) tMutate();
-      else setTemplateError(await readError(res, 'Failed to delete template.'));
+      if (res.ok) {
+        setConfirmDeleteId(null);
+        tMutate();
+      } else {
+        setTemplateError(await readError(res, 'Failed to delete template.'));
+      }
     } catch {
       setTemplateError('Network error while deleting template.');
+    } finally {
+      setDeletingTemplateId(null);
     }
   }
 
@@ -258,15 +270,22 @@ export default function DirectMailCard() {
         </form>
 
         {tErr ? (
-          <p role="alert" className="text-sm text-red-600">
-            {tErr instanceof Error ? tErr.message : 'Failed to load templates.'}
-          </p>
+          <div role="alert" className="flex items-center gap-3 text-sm text-red-600">
+            <span>{tErr instanceof Error ? tErr.message : 'Failed to load templates.'}</span>
+            <button
+              type="button"
+              onClick={() => tMutate()}
+              className="px-2.5 py-1 rounded border border-red-200 text-xs font-medium hover:bg-red-50"
+            >
+              Retry
+            </button>
+          </div>
         ) : !tData ? (
           <div className="flex items-center py-4 text-muted-foreground">
             <Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading templates…
           </div>
         ) : templates.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No templates yet.</p>
+          <p className="text-sm text-muted-foreground">No templates yet. Create one above to queue mail sends.</p>
         ) : (
           <div className="space-y-2">
             {templates.map((t) => (
@@ -281,15 +300,36 @@ export default function DirectMailCard() {
                   {t.subject && <div className="text-xs text-muted-foreground mt-0.5">{t.subject}</div>}
                   <p className="text-xs text-muted-foreground mt-1 line-clamp-2 whitespace-pre-wrap">{t.body}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteTemplate(t.id)}
-                  className="p-1.5 text-muted-foreground hover:text-destructive"
-                  title="Delete template"
-                  aria-label={`Delete template ${t.name}`}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {confirmDeleteId === t.id ? (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={deletingTemplateId === t.id}
+                      onClick={() => handleDeleteTemplate(t.id)}
+                      className="px-2 py-1 rounded bg-red-600 text-white text-xs font-medium hover:bg-red-700 disabled:opacity-50"
+                    >
+                      {deletingTemplateId === t.id ? 'Deleting…' : 'Confirm Delete'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingTemplateId === t.id}
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="px-2 py-1 rounded border text-xs text-muted-foreground hover:bg-muted disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteTemplate(t.id)}
+                    className="p-1.5 text-muted-foreground hover:text-destructive"
+                    title="Delete template"
+                    aria-label={`Delete template ${t.name}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -366,15 +406,22 @@ export default function DirectMailCard() {
           <p role="alert" className="text-sm text-red-600 mb-2">{statusError}</p>
         )}
         {sErr ? (
-          <p role="alert" className="text-sm text-red-600">
-            {sErr instanceof Error ? sErr.message : 'Failed to load send queue.'}
-          </p>
+          <div role="alert" className="flex items-center gap-3 text-sm text-red-600">
+            <span>{sErr instanceof Error ? sErr.message : 'Failed to load send queue.'}</span>
+            <button
+              type="button"
+              onClick={() => sMutate()}
+              className="px-2.5 py-1 rounded border border-red-200 text-xs font-medium hover:bg-red-50"
+            >
+              Retry
+            </button>
+          </div>
         ) : !sData ? (
           <div className="flex items-center py-4 text-muted-foreground">
             <Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading queue…
           </div>
         ) : sends.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nothing queued yet.</p>
+          <p className="text-sm text-muted-foreground">Nothing queued yet. Add a send above to track it here.</p>
         ) : (
           <div className="space-y-2">
             {sends.map((s) => {
@@ -392,7 +439,7 @@ export default function DirectMailCard() {
                         {s.status}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        {s.template.name} ({s.template.kind})
+                        {s.template?.name ?? 'Template'} ({s.template?.kind ?? 'mail'})
                       </span>
                     </div>
                     <div className="text-xs text-muted-foreground mt-0.5 truncate">

@@ -35,7 +35,14 @@ interface Workflow {
   lastRunAt: string | null;
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string) => {
+  const r = await fetch(url);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error((body as { error?: string })?.error || 'Failed to load workflows');
+  }
+  return body;
+};
 
 const ACTION_TYPE_LABELS: Record<string, string> = {
   update_lead_stage: 'Update lead stage',
@@ -43,13 +50,13 @@ const ACTION_TYPE_LABELS: Record<string, string> = {
   add_activity: 'Log activity',
   notify: 'Send notification',
   create_communication: 'Send communication',
-  ai_draft: '🤖 AI — draft email/SMS',
-  ai_analyze: '🤖 AI — analyze',
-  negotiation_advisor: '🤖 AI — negotiation advisor',
+  ai_draft: 'AI — draft email/SMS',
+  ai_analyze: 'AI — analyze',
+  negotiation_advisor: 'AI — negotiation advisor',
 };
 
 export default function WorkflowBuilder() {
-  const { data, isLoading, mutate } = useSWR<{
+  const { data, error, isLoading, mutate } = useSWR<{
     workflows: Workflow[];
     triggerEvents: TriggerEvent[];
   }>('/api/hypernexus/workflows', fetcher);
@@ -65,9 +72,13 @@ export default function WorkflowBuilder() {
   const [actions, setActions] = useState<Workflow['actions']>([
     { type: 'update_lead_stage', status: 'hot' },
   ]);
+  const [submitting, setSubmitting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  const workflows = data?.workflows ?? [];
-  const triggerEvents = data?.triggerEvents ?? [];
+  const workflows = Array.isArray(data?.workflows) ? data.workflows : [];
+  const triggerEvents = Array.isArray(data?.triggerEvents) ? data.triggerEvents : [];
 
   const updateAction = (index: number, patch: Partial<Workflow['actions'][number]>) => {
     setActions((prev) =>
@@ -81,23 +92,33 @@ export default function WorkflowBuilder() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
+    setActionError(null);
 
-    const triggerCondition = conditionValue
-      ? { field: conditionField, operator: conditionOperator, value: conditionValue }
-      : null;
+    const triggerCondition =
+      conditionOperator === 'exists'
+        ? { field: conditionField.trim() || 'body', operator: conditionOperator }
+        : conditionValue
+          ? { field: conditionField.trim() || 'body', operator: conditionOperator, value: conditionValue }
+          : null;
 
     try {
-      await fetch('/api/hypernexus/workflows', {
+      const res = await fetch('/api/hypernexus/workflows', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name,
-          description,
+          description: description.trim() || null,
           triggerEvent,
           triggerCondition,
           actions,
         }),
       });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError((body as { error?: string })?.error || 'Failed to create workflow.');
+        return;
+      }
       setShowForm(false);
       setName('');
       setDescription('');
@@ -107,33 +128,54 @@ export default function WorkflowBuilder() {
       setConditionValue('yes');
       setActions([{ type: 'update_lead_stage', status: 'hot' }]);
       mutate();
-    } catch (err) {
-      console.error('Failed to create workflow', err);
+    } catch {
+      setActionError('Network error while creating workflow.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleToggle = async (workflow: Workflow) => {
+    setActionError(null);
+    setBusyId(workflow.id);
     try {
-      await fetch(`/api/hypernexus/workflows/${workflow.id}`, {
+      const res = await fetch(`/api/hypernexus/workflows/${workflow.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           status: workflow.status === 'active' ? 'paused' : 'active',
         }),
       });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError((body as { error?: string })?.error || 'Failed to update workflow.');
+        return;
+      }
       mutate();
-    } catch (err) {
-      console.error('Failed to toggle workflow', err);
+    } catch {
+      setActionError('Network error while toggling workflow.');
+    } finally {
+      setBusyId(null);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this workflow?')) return;
+    setActionError(null);
+    setBusyId(id);
     try {
-      await fetch(`/api/hypernexus/workflows/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/hypernexus/workflows/${id}`, { method: 'DELETE' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError((body as { error?: string })?.error || 'Failed to delete workflow.');
+        return;
+      }
+      if (expanded === id) setExpanded(null);
+      setConfirmDeleteId(null);
       mutate();
-    } catch (err) {
-      console.error('Failed to delete workflow', err);
+    } catch {
+      setActionError('Network error while deleting workflow.');
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -145,12 +187,29 @@ export default function WorkflowBuilder() {
           <h3 className="font-semibold text-gray-900">Automation Workflows</h3>
         </div>
         <button
-          onClick={() => setShowForm(true)}
+          type="button"
+          onClick={() => {
+            setActionError(null);
+            setShowForm(true);
+          }}
           className="flex items-center gap-1 px-3 py-2 bg-purple-600 text-white rounded-lg text-sm hover:bg-purple-700"
         >
           <Plus className="w-4 h-4" /> New Workflow
         </button>
       </div>
+
+      {actionError && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-xs font-medium underline hover:no-underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {showForm && (
         <div className="bg-surface border border-purple-200 rounded-xl p-5 space-y-4">
@@ -242,9 +301,9 @@ export default function WorkflowBuilder() {
                       <option value="add_activity">Log activity</option>
                       <option value="create_communication">Send communication</option>
                       <option value="notify">Notify (email)</option>
-                      <option value="ai_draft">🤖 AI — draft email/SMS</option>
-                      <option value="ai_analyze">🤖 AI — analyze</option>
-                      <option value="negotiation_advisor">🤖 AI — negotiation advisor</option>
+                      <option value="ai_draft">AI — draft email/SMS</option>
+                      <option value="ai_analyze">AI — analyze</option>
+                      <option value="negotiation_advisor">AI — negotiation advisor</option>
                     </select>
                     {actions.length > 1 && (
                       <button
@@ -252,6 +311,7 @@ export default function WorkflowBuilder() {
                         onClick={() => removeAction(index)}
                         className="px-2 text-red-400 hover:text-red-600 text-sm"
                         title="Remove step"
+                        aria-label={`Remove step ${index + 1}`}
                       >
                         ✕
                       </button>
@@ -352,9 +412,10 @@ export default function WorkflowBuilder() {
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 bg-purple-600 text-white rounded-lg text-sm hover:bg-purple-700"
+                disabled={submitting}
+                className="px-4 py-2 bg-purple-600 text-white rounded-lg text-sm hover:bg-purple-700 disabled:opacity-50"
               >
-                Create Workflow
+                {submitting ? 'Creating...' : 'Create Workflow'}
               </button>
             </div>
           </form>
@@ -363,6 +424,17 @@ export default function WorkflowBuilder() {
 
       {isLoading ? (
         <div className="text-center text-gray-400 py-6">Loading workflows...</div>
+      ) : error ? (
+        <div role="alert" className="text-center py-6 space-y-2">
+          <p className="text-red-600 text-sm">{(error as Error).message}</p>
+          <button
+            type="button"
+            onClick={() => mutate()}
+            className="px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg hover:bg-gray-50"
+          >
+            Retry
+          </button>
+        </div>
       ) : workflows.length === 0 ? (
         <div className="bg-surface border border-gray-200 rounded-xl p-6 text-center text-gray-400 text-sm">
           No workflows yet. Create one to automate your CRM — e.g., &quot;when a lead
@@ -382,7 +454,7 @@ export default function WorkflowBuilder() {
                   <div>
                     <p className="font-medium text-sm text-gray-900">{workflow.name}</p>
                     <p className="text-xs text-gray-500">
-                      {workflow.triggerEvent} · ran {workflow.runCount}×
+                      {workflow.triggerEvent || 'custom trigger'} · ran {workflow.runCount ?? 0}×
                     </p>
                   </div>
                 </div>
@@ -403,8 +475,9 @@ export default function WorkflowBuilder() {
                   </button>
                   <button
                     type="button"
+                    disabled={busyId === workflow.id}
                     onClick={() => handleToggle(workflow)}
-                    className={`p-1 ${
+                    className={`p-1 disabled:opacity-50 ${
                       workflow.status === 'active'
                         ? 'text-green-600'
                         : 'text-gray-400 hover:text-gray-600'
@@ -418,15 +491,39 @@ export default function WorkflowBuilder() {
                       <Play className="w-4 h-4" />
                     )}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(workflow.id)}
-                    title={`Delete ${workflow.name}`}
-                    aria-label={`Delete ${workflow.name}`}
-                    className="p-1 text-gray-400 hover:text-red-500"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {confirmDeleteId === workflow.id ? (
+                    <div className="inline-flex items-center gap-1 ml-1">
+                      <button
+                        type="button"
+                        disabled={busyId === workflow.id}
+                        onClick={() => handleDelete(workflow.id)}
+                        className="px-2 py-1 text-xs font-medium bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50"
+                      >
+                        {busyId === workflow.id ? 'Deleting...' : 'Confirm'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === workflow.id}
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-2 py-1 text-xs border border-gray-300 rounded hover:bg-gray-50"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionError(null);
+                        setConfirmDeleteId(workflow.id);
+                      }}
+                      title={`Delete ${workflow.name}`}
+                      aria-label={`Delete ${workflow.name}`}
+                      className="p-1 text-gray-400 hover:text-red-500"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -435,12 +532,12 @@ export default function WorkflowBuilder() {
                   <div className="bg-gray-50 rounded p-2">
                     <span className="text-gray-400">CONDITION: </span>
                     {workflow.triggerCondition
-                      ? `${workflow.triggerCondition.field} ${workflow.triggerCondition.operator} "${workflow.triggerCondition.value}"`
+                      ? `${workflow.triggerCondition.field} ${workflow.triggerCondition.operator}${workflow.triggerCondition.value !== undefined ? ` "${workflow.triggerCondition.value}"` : ''}`
                       : 'always'}
                   </div>
                   <div className="bg-purple-50 rounded p-2">
                     <span className="text-purple-400">ACTIONS: </span>
-                    {workflow.actions.map((a, i) => (
+                    {(workflow.actions ?? []).map((a, i) => (
                       <span key={i} className="block mt-1">
                         {ACTION_TYPE_LABELS[a.type] || a.type}
                         {a.status && ` → ${a.status}`}

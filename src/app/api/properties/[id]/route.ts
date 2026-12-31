@@ -5,6 +5,7 @@ import prisma from '@/lib/db/prisma';
 // Prisma drop the filter and turn `where: { id, brokerageId }` into `where: { id }` —
 // a cross-tenant read. The guard's narrowed type makes that unrepresentable.
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parsePropertyPatch } from '@/lib/crm/validate';
 
 export async function GET(
   request: NextRequest,
@@ -64,20 +65,59 @@ export async function PATCH(
       return NextResponse.json({ error: 'Property not found' }, { status: 404 });
     }
 
-    let body;
+    let body: unknown;
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
+
+    const parsed = parsePropertyPatch(body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+    const patch = parsed.value;
+
+    if (patch.contactId !== undefined && patch.contactId !== null) {
+      const brokerage = await prisma.brokerage.findUnique({
+        where: { id: brokerageId },
+        select: { tenantId: true },
+      });
+      const contact = brokerage
+        ? await prisma.contact.findFirst({
+            where: { id: patch.contactId, tenantId: brokerage.tenantId },
+            select: { id: true },
+          })
+        : null;
+      if (!contact) {
+        return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
+      }
+    }
+
+    if (patch.listingAgentId !== undefined && patch.listingAgentId !== null) {
+      const agent = await prisma.agent.findFirst({
+        where: { id: patch.listingAgentId, brokerageId },
+        select: { id: true },
+      });
+      if (!agent) {
+        return NextResponse.json({ error: 'Listing agent not found' }, { status: 404 });
+      }
+    }
+
     const property = await prisma.property.update({
       where: { id },
-      data: body,
+      data: patch,
       include: { images: true },
     });
 
     return NextResponse.json({ property });
   } catch (error) {
+    if ((error as { code?: string })?.code === 'P2002') {
+      return NextResponse.json(
+        { error: 'A property with this MLS number already exists' },
+        { status: 409 }
+      );
+    }
     console.error('Error updating property:', error);
     return NextResponse.json(
       { error: 'Failed to update property' },

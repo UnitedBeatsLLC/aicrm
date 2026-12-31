@@ -5,7 +5,14 @@
 import { useCallback, useState } from 'react';
 import useSWR from 'swr';
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string) => {
+  const r = await fetch(url);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error((body as { error?: string })?.error || 'Failed to load transactions');
+  }
+  return body;
+};
 
 const STATUS_COLOR: Record<string, string> = {
   under_contract: '#d97706',
@@ -37,7 +44,7 @@ type Transaction = {
   commissionAmount: number | null;
   notes: string | null;
   property: { id: string; address: string; city: string; state: string } | null;
-  contact: { id: string; firstName: string; lastName: string } | null;
+  contact: { id: string; firstName: string; lastName: string | null } | null;
   offer: { id: string; amount: number; status: string } | null;
   milestones: Milestone[];
 };
@@ -53,8 +60,8 @@ function fmtDate(s: string | null) {
 }
 
 export default function TransactionsCard() {
-  const { data, mutate } = useSWR('/api/transactions?limit=50', fetcher);
-  const transactions: Transaction[] = data?.transactions ?? [];
+  const { data, error: loadError, isLoading, mutate } = useSWR('/api/transactions?limit=50', fetcher);
+  const transactions: Transaction[] = Array.isArray(data?.transactions) ? data.transactions : [];
 
   const [propertyId, setPropertyId] = useState('');
   const [salePrice, setSalePrice] = useState('');
@@ -62,27 +69,37 @@ export default function TransactionsCard() {
   const [closeDate, setCloseDate] = useState('');
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
+  const [busyTxId, setBusyTxId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [newMilestone, setNewMilestone] = useState<Record<string, string>>({});
 
   const createTransaction = useCallback(async () => {
-    setBusy(true);
     setError(null);
+    let parsedPrice: number | null = null;
+    if (salePrice.trim() !== '') {
+      const n = Number(salePrice);
+      if (!Number.isFinite(n) || n <= 0) {
+        setError('Sale price must be a positive number.');
+        return;
+      }
+      parsedPrice = n;
+    }
+    setBusy(true);
     try {
       const res = await fetch('/api/transactions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           propertyId: propertyId.trim() || null,
-          salePrice: salePrice ? Number(salePrice) : null,
+          salePrice: parsedPrice,
           contractDate: contractDate || null,
           closeDate: closeDate || null,
           notes: notes.trim() || null,
         }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Failed to create transaction');
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((json as { error?: string }).error || 'Failed to create transaction');
       setPropertyId('');
       setSalePrice('');
       setContractDate('');
@@ -98,24 +115,50 @@ export default function TransactionsCard() {
 
   const updateStatus = useCallback(
     async (id: string, status: string) => {
-      await fetch(`/api/transactions/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
-      });
-      await mutate();
+      setError(null);
+      setBusyTxId(id);
+      try {
+        const res = await fetch(`/api/transactions/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setError((json as { error?: string }).error || 'Failed to update transaction status');
+          return;
+        }
+        await mutate();
+      } catch {
+        setError('Network error while updating transaction status');
+      } finally {
+        setBusyTxId(null);
+      }
     },
     [mutate]
   );
 
   const toggleMilestone = useCallback(
     async (txId: string, m: Milestone) => {
-      await fetch(`/api/transactions/${txId}/milestones/${m.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ completed: !m.completedAt }),
-      });
-      await mutate();
+      setError(null);
+      setBusyTxId(txId);
+      try {
+        const res = await fetch(`/api/transactions/${txId}/milestones/${m.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ completed: !m.completedAt }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setError((json as { error?: string }).error || 'Failed to update milestone');
+          return;
+        }
+        await mutate();
+      } catch {
+        setError('Network error while updating milestone');
+      } finally {
+        setBusyTxId(null);
+      }
     },
     [mutate]
   );
@@ -124,13 +167,26 @@ export default function TransactionsCard() {
     async (txId: string) => {
       const label = (newMilestone[txId] || '').trim();
       if (!label) return;
-      await fetch(`/api/transactions/${txId}/milestones`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label }),
-      });
-      setNewMilestone((s) => ({ ...s, [txId]: '' }));
-      await mutate();
+      setError(null);
+      setBusyTxId(txId);
+      try {
+        const res = await fetch(`/api/transactions/${txId}/milestones`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ label }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setError((json as { error?: string }).error || 'Failed to add milestone');
+          return;
+        }
+        setNewMilestone((s) => ({ ...s, [txId]: '' }));
+        await mutate();
+      } catch {
+        setError('Network error while adding milestone');
+      } finally {
+        setBusyTxId(null);
+      }
     },
     [newMilestone, mutate]
   );
@@ -142,8 +198,11 @@ export default function TransactionsCard() {
       </p>
 
       {error && (
-        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>
-          {error}
+        <div role="alert" style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <span>{error}</span>
+          <button type="button" onClick={() => setError(null)} style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer', fontSize: 12, textDecoration: 'underline' }}>
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -156,7 +215,7 @@ export default function TransactionsCard() {
           </label>
           <label style={{ fontSize: 12, color: '#475569' }}>
             Sale price
-            <input value={salePrice} onChange={(e) => setSalePrice(e.target.value)} placeholder="e.g. 425000" type="number" style={inputStyle} />
+            <input value={salePrice} onChange={(e) => setSalePrice(e.target.value)} placeholder="e.g. 425000" type="number" min="0" style={inputStyle} />
           </label>
           <label style={{ fontSize: 12, color: '#475569' }}>
             Contract date
@@ -171,18 +230,28 @@ export default function TransactionsCard() {
           Notes
           <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="commission terms, contingencies, etc." style={inputStyle} />
         </label>
-        <button onClick={createTransaction} disabled={busy} style={primaryBtn}>
+        <button type="button" onClick={createTransaction} disabled={busy} style={primaryBtn}>
           {busy ? 'Opening…' : 'Open transaction'}
         </button>
       </fieldset>
 
-      {transactions.length === 0 ? (
-        <p style={{ color: '#94a3b8', fontSize: 13 }}>No transactions yet.</p>
+      {isLoading ? (
+        <p style={{ color: '#94a3b8', fontSize: 13 }}>Loading transactions...</p>
+      ) : loadError ? (
+        <div role="alert" style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '10px 12px', borderRadius: 8, fontSize: 13, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>{(loadError as Error).message}</span>
+          <button type="button" onClick={() => mutate()} style={smallBtn}>Retry</button>
+        </div>
+      ) : transactions.length === 0 ? (
+        <p style={{ color: '#94a3b8', fontSize: 13 }}>
+          No transactions yet. Open a transaction above to track contract-to-close milestones.
+        </p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {transactions.map((tx) => {
-            const done = tx.milestones.filter((m) => m.completedAt).length;
-            const total = tx.milestones.length;
+            const milestones = tx.milestones ?? [];
+            const done = milestones.filter((m) => m.completedAt).length;
+            const total = milestones.length;
             const isOpen = expanded === tx.id;
             return (
               <div key={tx.id} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, background: '#fff' }}>
@@ -205,26 +274,26 @@ export default function TransactionsCard() {
                       <span>Sale {fmtMoney(tx.salePrice)}</span>
                       <span>Contract {fmtDate(tx.contractDate)}</span>
                       <span>Close {fmtDate(tx.closeDate)}</span>
-                      {tx.commissionPercent !== null && <span>Comm {tx.commissionPercent}%</span>}
-                      {tx.commissionAmount !== null && <span>{fmtMoney(tx.commissionAmount)}</span>}
+                      {tx.commissionPercent !== null && tx.commissionPercent !== undefined && <span>Comm {tx.commissionPercent}%</span>}
+                      {tx.commissionAmount !== null && tx.commissionAmount !== undefined && <span>{fmtMoney(tx.commissionAmount)}</span>}
                     </div>
                     {tx.contact && (
                       <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                        {tx.contact.firstName} {tx.contact.lastName}
+                        {tx.contact.firstName} {tx.contact.lastName ?? ''}
                       </div>
                     )}
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                     {tx.status === 'under_contract' && (
                       <>
-                        <button onClick={() => updateStatus(tx.id, 'closed')} style={smallBtn}>Close</button>
-                        <button onClick={() => updateStatus(tx.id, 'canceled')} style={smallBtn}>Cancel</button>
+                        <button type="button" disabled={busyTxId === tx.id} onClick={() => updateStatus(tx.id, 'closed')} style={smallBtn}>Close</button>
+                        <button type="button" disabled={busyTxId === tx.id} onClick={() => updateStatus(tx.id, 'canceled')} style={smallBtn}>Cancel</button>
                       </>
                     )}
                     {tx.status !== 'under_contract' && (
-                      <button onClick={() => updateStatus(tx.id, 'under_contract')} style={smallBtn}>Reopen</button>
+                      <button type="button" disabled={busyTxId === tx.id} onClick={() => updateStatus(tx.id, 'under_contract')} style={smallBtn}>Reopen</button>
                     )}
-                    <button onClick={() => setExpanded(isOpen ? null : tx.id)} style={smallBtn}>
+                    <button type="button" onClick={() => setExpanded(isOpen ? null : tx.id)} style={smallBtn}>
                       {isOpen ? 'Hide' : 'Checklist'}
                     </button>
                   </div>
@@ -232,15 +301,17 @@ export default function TransactionsCard() {
 
                 {isOpen && (
                   <div style={{ marginTop: 10, borderTop: '1px solid #f1f5f9', paddingTop: 10 }}>
-                    {tx.milestones.length === 0 ? (
-                      <p style={{ fontSize: 12, color: '#94a3b8', margin: '0 0 8px' }}>No milestones yet.</p>
+                    {milestones.length === 0 ? (
+                      <p style={{ fontSize: 12, color: '#94a3b8', margin: '0 0 8px' }}>No milestones yet. Add one below.</p>
                     ) : (
                       <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 8px' }}>
-                        {tx.milestones.map((m) => (
+                        {milestones.map((m) => (
                           <li key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0', fontSize: 13 }}>
                             <input
                               type="checkbox"
+                              aria-label={`Mark ${m.label} ${m.completedAt ? 'incomplete' : 'complete'}`}
                               checked={!!m.completedAt}
+                              disabled={busyTxId === tx.id}
                               onChange={() => toggleMilestone(tx.id, m)}
                               style={{ width: 16, height: 16, cursor: 'pointer' }}
                             />
@@ -258,9 +329,10 @@ export default function TransactionsCard() {
                         onChange={(e) => setNewMilestone((s) => ({ ...s, [tx.id]: e.target.value }))}
                         onKeyDown={(e) => e.key === 'Enter' && addMilestone(tx.id)}
                         placeholder="Add milestone (e.g. Home inspection)"
+                        aria-label="New milestone label"
                         style={{ ...inputStyle, flex: 1, margin: 0 }}
                       />
-                      <button onClick={() => addMilestone(tx.id)} style={smallBtn}>Add</button>
+                      <button type="button" disabled={busyTxId === tx.id} onClick={() => addMilestone(tx.id)} style={smallBtn}>Add</button>
                     </div>
                   </div>
                 )}

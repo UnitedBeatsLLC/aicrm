@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parseMilestoneCreate } from '@/lib/crm/validate';
 
 export async function POST(
   request: NextRequest,
@@ -11,21 +12,16 @@ export async function POST(
   const session = auth.session;
   const { id } = await params;
 
-  let body;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { label, dueDate, order } = body as {
-    label?: string;
-    dueDate?: string | null;
-    order?: number;
-  };
-
-  if (!label || typeof label !== 'string' || !label.trim()) {
-    return NextResponse.json({ error: 'label is required' }, { status: 400 });
+  const parsed = parseMilestoneCreate(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
 
   try {
@@ -35,17 +31,21 @@ export async function POST(
     });
     if (!transaction) return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
 
-    const maxOrder = await prisma.transactionMilestone.aggregate({
-      where: { transactionId: id },
-      _max: { order: true },
-    });
+    let order = parsed.value.order;
+    if (order === null) {
+      const maxOrder = await prisma.transactionMilestone.aggregate({
+        where: { transactionId: id },
+        _max: { order: true },
+      });
+      order = (maxOrder._max.order ?? -1) + 1;
+    }
 
     const milestone = await prisma.transactionMilestone.create({
       data: {
         transactionId: id,
-        label: label.trim(),
-        order: typeof order === 'number' ? order : (maxOrder._max.order ?? -1) + 1,
-        dueDate: dueDate ? new Date(dueDate) : null,
+        label: parsed.value.label,
+        order,
+        dueDate: parsed.value.dueDate,
       },
     });
 

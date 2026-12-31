@@ -3,15 +3,29 @@ import {
   DEFAULT_PIPELINE_STAGES,
   escapeCsvCell,
   isValidHexColor,
+  parseCampaignPatch,
   parseCsvLine,
   parseLeadPatch,
   parseLeadStatusStrict,
+  parseLinkCreate,
+  parseMilestoneCreate,
+  parseMilestonePatch,
+  parseOfferCreate,
+  parseOfferPatch,
   parseOptionalNonNegativeNumber,
   parsePipelineCreate,
+  parsePropertyCreate,
+  parsePropertyPatch,
+  parseSecretCreate,
   parseTagList,
   parseTaskCreate,
   parseTaskDueDate,
   parseTaskPatch,
+  parseTransactionCreate,
+  parseTransactionPatch,
+  parseWorkflowCreate,
+  parseWorkflowPatch,
+  parseWorkflowTest,
   splitCsvLines,
   stripCsvBom,
 } from './validate';
@@ -144,5 +158,168 @@ describe('CSV import and export helpers', () => {
     expect(escapeCsvCell('+1 (555) 019-2000')).toBe('+1 (555) 019-2000');
     expect(escapeCsvCell('Smith, "Jr"')).toBe('"Smith, ""Jr"""');
     expect(escapeCsvCell(null)).toBe('');
+  });
+});
+
+describe('property, campaign, secret, and link validation helpers', () => {
+  it('validates property create/patch including decimal lotSize and strict enums', () => {
+    const created = parsePropertyCreate({
+      address: '  123 Main St  ',
+      city: ' Detroit ',
+      state: ' MI ',
+      propertyType: 'condo',
+      status: 'pending',
+      lotSize: 0.35,
+      bathrooms: 2.5,
+      bedrooms: 3,
+      squareFeet: 1850,
+    });
+    expect(created.ok).toBe(true);
+    if (created.ok) {
+      expect(created.value.address).toBe('123 Main St');
+      expect(created.value.lotSize).toBe(0.35);
+      expect(created.value.status).toBe('pending');
+      expect(created.value.propertyType).toBe('condo');
+    }
+    expect(parsePropertyCreate({ address: '1 A', city: 'Detroit', state: 'MI', lotSize: 0.42 }).ok).toBe(true);
+    expect(parsePropertyCreate({ address: '1 A', city: 'Detroit', state: 'MI', propertyType: 'castle' }).ok).toBe(false);
+    expect(parsePropertyCreate({ address: '1 A', city: 'Detroit', state: 'MI', status: 'bogus' }).ok).toBe(false);
+
+    expect(parsePropertyPatch({ lotSize: 0.75, status: 'sold' })).toEqual({
+      ok: true,
+      value: { lotSize: 0.75, status: 'sold' },
+    });
+    expect(parsePropertyPatch({ brokerageId: 'evil' }).ok).toBe(false);
+    expect(parsePropertyPatch({}).ok).toBe(false);
+  });
+
+  it('enforces actual Campaign schema columns on parseCampaignPatch', () => {
+    expect(parseCampaignPatch({ name: 'Spring Buyers', status: 'ACTIVE' })).toEqual({
+      ok: true,
+      value: { name: 'Spring Buyers', status: 'ACTIVE' },
+    });
+    expect(parseCampaignPatch({ description: 'not a column' }).ok).toBe(false);
+    expect(parseCampaignPatch({ startDate: '2026-01-01' }).ok).toBe(false);
+    expect(parseCampaignPatch({ status: 'active' })).toEqual({ ok: true, value: { status: 'ACTIVE' } });
+    expect(parseCampaignPatch({ status: 'ARCHIVED' }).ok).toBe(false);
+  });
+
+  it('validates secret creation and blocks javascript: URLs in trigger links', () => {
+    expect(
+      parseSecretCreate({ category: 'api_key', label: 'Resend', value: 're_123', metadata: { env: 'prod' } })
+    ).toEqual({
+      ok: true,
+      value: { category: 'api_key', label: 'Resend', value: 're_123', metadata: { env: 'prod' } },
+    });
+    expect(parseSecretCreate({ category: 'bad', label: 'X', value: 'v' }).ok).toBe(false);
+    expect(parseLinkCreate({ label: 'Listing flyer', url: 'https://example.com/flyer' }).ok).toBe(true);
+    expect(parseLinkCreate({ label: 'XSS', url: 'javascript:alert(1)' }).ok).toBe(false);
+    expect(parseLinkCreate({ label: 'File', url: 'file:///etc/passwd' }).ok).toBe(false);
+  });
+});
+
+describe('transaction, milestone, offer, and workflow validation helpers', () => {
+  it('validates transaction create and patch fields including commission bounds and dates', () => {
+    const created = parseTransactionCreate({
+      propertyId: 'prop-1',
+      salePrice: 425000,
+      contractDate: '2026-12-20',
+      closeDate: '2027-01-20',
+      commissionPercent: 2.5,
+      commissionAmount: 10625,
+      notes: '  Standard inspection contingency  ',
+    });
+    expect(created.ok).toBe(true);
+    if (created.ok) {
+      expect(created.value.status).toBe('under_contract');
+      expect(created.value.salePrice).toBe(425000);
+      expect(created.value.commissionPercent).toBe(2.5);
+      expect(created.value.notes).toBe('Standard inspection contingency');
+      expect(created.value.contractDate?.toISOString().startsWith('2026-12-20')).toBe(true);
+    }
+    expect(parseTransactionCreate({ salePrice: -1 }).ok).toBe(false);
+    expect(parseTransactionCreate({ commissionPercent: 150 }).ok).toBe(false);
+    expect(parseTransactionCreate({ contractDate: 'not-a-date' }).ok).toBe(false);
+    expect(parseTransactionPatch({ status: 'closed', notes: null })).toEqual({
+      ok: true,
+      value: { status: 'closed', notes: null },
+    });
+    expect(parseTransactionPatch({}).ok).toBe(false);
+    expect(parseTransactionPatch({ status: 'unknown' }).ok).toBe(false);
+  });
+
+  it('validates milestone create and patch including strict boolean completed', () => {
+    expect(parseMilestoneCreate({ label: ' Home inspection ', order: 1, dueDate: '2027-01-05' }).ok).toBe(true);
+    expect(parseMilestoneCreate({ label: '   ' }).ok).toBe(false);
+    expect(parseMilestoneCreate({ label: 'Appraisal', order: -1 }).ok).toBe(false);
+    expect(parseMilestonePatch({ completed: true, label: ' Title search ' })).toEqual({
+      ok: true,
+      value: { completed: true, label: 'Title search' },
+    });
+    expect(parseMilestonePatch({ completed: 'false' }).ok).toBe(false);
+    expect(parseMilestonePatch({}).ok).toBe(false);
+  });
+
+  it('validates offer create and patch including positive amount and counter fields', () => {
+    const created = parseOfferCreate({
+      propertyId: 'prop-1',
+      amount: 410000,
+      status: 'pending',
+      terms: 'Conventional loan',
+      offeredAt: '2026-12-30',
+    });
+    expect(created.ok).toBe(true);
+    if (created.ok) {
+      expect(created.value.amount).toBe(410000);
+      expect(created.value.status).toBe('pending');
+    }
+    expect(parseOfferCreate({ propertyId: 'prop-1', amount: 0 }).ok).toBe(false);
+    expect(parseOfferCreate({ propertyId: 'prop-1', amount: Number.NaN }).ok).toBe(false);
+    expect(parseOfferCreate({ amount: 400000 }).ok).toBe(false);
+    expect(parseOfferPatch({ status: 'countered', counterAmount: 420000, counterTerms: 'Close in 30 days' })).toEqual({
+      ok: true,
+      value: { status: 'countered', counterAmount: 420000, counterTerms: 'Close in 30 days' },
+    });
+    expect(parseOfferPatch({ counterAmount: null })).toEqual({
+      ok: true,
+      value: { counterAmount: null },
+    });
+    expect(parseOfferPatch({}).ok).toBe(false);
+  });
+
+  it('validates workflow create, patch, and test payloads', () => {
+    const created = parseWorkflowCreate({
+      name: 'Hot reply',
+      triggerEvent: 'communication_received',
+      triggerCondition: { field: 'body', operator: 'contains', value: 'yes' },
+      actions: [{ type: 'update_lead_stage', status: 'hot' }],
+    });
+    expect(created.ok).toBe(true);
+    if (created.ok) {
+      expect(created.value.status).toBe('active');
+      expect(created.value.actions).toEqual([{ type: 'update_lead_stage', status: 'hot' }]);
+    }
+    expect(parseWorkflowCreate({ name: 'X', triggerEvent: 'bad_event', actions: [{ type: 'create_task' }] }).ok).toBe(false);
+    expect(parseWorkflowCreate({ name: 'X', triggerEvent: 'lead_created', actions: [] }).ok).toBe(false);
+    expect(
+      parseWorkflowCreate({
+        name: 'Notify broker',
+        triggerEvent: 'lead_created',
+        actions: [{ type: 'notify', email: 'not-an-email' }],
+      }).ok
+    ).toBe(false);
+
+    expect(parseWorkflowPatch({ status: 'paused' })).toEqual({ ok: true, value: { status: 'paused' } });
+    expect(parseWorkflowPatch({ status: 'deleted' }).ok).toBe(false);
+    expect(parseWorkflowPatch({}).ok).toBe(false);
+
+    expect(
+      parseWorkflowTest({ workflow: { triggerEvent: 'lead_created', data: { source: 'web' } } })
+    ).toEqual({
+      ok: true,
+      value: { triggerEvent: 'lead_created', contactId: null, leadId: null, data: { source: 'web' } },
+    });
+    expect(parseWorkflowTest({}).ok).toBe(false);
+    expect(parseWorkflowTest({ workflow: { triggerEvent: 'bogus' } }).ok).toBe(false);
   });
 });

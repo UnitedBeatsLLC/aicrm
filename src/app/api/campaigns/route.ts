@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parseCampaignCreate } from '@/lib/crm/validate';
 
 export async function GET() {
   const auth = await requirePermission('campaigns', 'read');
@@ -47,39 +48,31 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    let body;
+    let body: unknown;
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { name, status, steps } = body;
 
-    if (!name) {
-      return NextResponse.json(
-        { error: 'Campaign name is required' },
-        { status: 400 }
-      );
+    const parsed = parseCampaignCreate(body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
+    const { name, status, steps } = parsed.value;
 
     const campaign = await prisma.campaign.create({
       data: {
         name,
-        status: status || 'DRAFT',
+        status,
         tenantId,
         steps: {
-          create: (steps || []).map(
-            (s: {
-              type: string;
-              content?: string;
-              delayHours: number;
-            }, i: number) => ({
-              type: s.type || 'EMAIL',
-              content: s.content || null,
-              delayHours: s.delayHours || 0,
-              orderIndex: i,
-            })
-          ),
+          create: steps.map((s, i) => ({
+            type: s.type,
+            content: s.content,
+            delayHours: s.delayHours,
+            orderIndex: i,
+          })),
         },
       },
       include: { steps: { orderBy: { orderIndex: 'asc' } } },

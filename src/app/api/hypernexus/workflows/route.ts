@@ -1,18 +1,80 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { triggerWorkflows, TRIGGER_EVENTS } from '@/lib/hypernexus/workflows';
+import {
+  parseWorkflowCreate,
+  parseWorkflowTest,
+  type ParsedWorkflowAction,
+} from '@/lib/crm/validate';
+
+type WorkflowWithRelations = {
+  id: string;
+  tenantId: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+  triggers?: { id: string; type: string; config: unknown }[];
+  actions?: { id: string; type: string; config: unknown }[];
+  executions?: { id: string; executedAt: Date }[];
+};
+
+function formatWorkflow(w: WorkflowWithRelations) {
+  const triggers = w.triggers ?? [];
+  const actions = w.actions ?? [];
+  const firstTrigger = triggers[0];
+  const rawCond = firstTrigger?.config;
+  const triggerCondition =
+    rawCond && typeof rawCond === 'object' && !Array.isArray(rawCond)
+      ? rawCond
+      : null;
+  return {
+    id: w.id,
+    tenantId: w.tenantId,
+    name: w.name,
+    description: w.description,
+    isActive: w.isActive,
+    status: w.isActive ? 'active' : 'paused',
+    triggerEvent: firstTrigger?.type ?? null,
+    triggerCondition,
+    actions: actions.map((a) => ({
+      type: a.type,
+      ...(a.config && typeof a.config === 'object' && !Array.isArray(a.config)
+        ? (a.config as Record<string, unknown>)
+        : {}),
+    })),
+    triggers,
+    runCount: w.executions?.length ?? 0,
+    lastRunAt: w.executions?.[0]?.executedAt ?? null,
+    createdAt: w.createdAt,
+    updatedAt: w.updatedAt,
+  };
+}
+
+async function verifyActionStageIds(
+  actions: ParsedWorkflowAction[],
+  brokerageId: string
+): Promise<string | null> {
+  for (const action of actions) {
+    if (!action.stageId) continue;
+    const stage = await prisma.pipelineStage.findFirst({
+      where: { id: action.stageId, pipeline: { brokerageId } },
+      select: { id: true },
+    });
+    if (!stage) return action.stageId;
+  }
+  return null;
+}
 
 export async function GET() {
   const auth = await requirePermission('workflows', 'read');
 
   if (auth instanceof NextResponse) return auth;
 
-
-  // BUGFIX: `where: { tenantId: session.brokerageId }` compared a Tenant.id column
-  // against a Brokerage.id value — different id spaces, so this returned nothing and
-  // the workflow list looked permanently empty. See src/lib/auth/tenant.ts.
   const tenantId = await sessionTenantId();
   if (!tenantId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -21,16 +83,19 @@ export async function GET() {
   try {
     const workflows = await prisma.workflow.findMany({
       where: { tenantId },
-      include: { triggers: true, actions: true },
+      include: {
+        triggers: true,
+        actions: true,
+        executions: {
+          select: { id: true, executedAt: true },
+          orderBy: { executedAt: 'desc' },
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
 
     return NextResponse.json({
-      workflows: workflows.map((w) => ({
-        ...w,
-        triggers: w.triggers,
-        actions: w.actions,
-      })),
+      workflows: workflows.map((w) => formatWorkflow(w)),
       triggerEvents: TRIGGER_EVENTS,
     });
   } catch (error) {
@@ -47,66 +112,64 @@ export async function POST(request: NextRequest) {
 
   if (auth instanceof NextResponse) return auth;
 
+  const session = auth.session;
 
   try {
-    let body;
+    let body: unknown;
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-    }
-    const { name, description, triggerEvent, triggerCondition, actions, status } = body;
-
-    if (!name || !triggerEvent || !actions) {
-      return NextResponse.json(
-        { error: 'Name, triggerEvent, and actions are required' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
 
-    // Wire format stays {triggerEvent, triggerCondition, actions[]} for the
-    // frontend; storage uses the split relations — WorkflowTrigger.config holds
-    // the condition JSON, WorkflowAction rows hold the flat action fields
-    // ({type, ...fields} on the wire -> {type, config: fields} in the rows).
-    // Fail closed rather than writing a workflow under an empty tenant string
-    // (the old `b?.tenantId ?? ''` silently created orphans no query could find).
+    const parsed = parseWorkflowCreate(body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+    const { name, description, triggerEvent, triggerCondition, actions, status } =
+      parsed.value;
+
     const tenantId = await sessionTenantId();
     if (!tenantId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    const missingStageId = await verifyActionStageIds(actions, session.brokerageId);
+    if (missingStageId) {
+      return NextResponse.json({ error: 'Pipeline stage not found' }, { status: 404 });
+    }
+
     const workflow = await prisma.workflow.create({
       data: {
         tenantId,
         name,
-        description: description || null,
-        isActive: status ? status === 'active' : true,
+        description,
+        isActive: status === 'active',
         triggers: {
-          create: [{ type: triggerEvent, config: triggerCondition ?? undefined }],
+          create: [
+            {
+              type: triggerEvent,
+              ...(triggerCondition
+                ? { config: triggerCondition as unknown as Prisma.InputJsonValue }
+                : {}),
+            },
+          ],
         },
         actions: {
-          create: (actions || []).map(
-            (a: { type: string } & Record<string, unknown>) => {
-              const { type, ...config } = a;
-              return { type, config };
-            }
-          ),
+          create: actions.map((a) => {
+            const { type, ...config } = a;
+            return {
+              type,
+              config: config as unknown as Prisma.InputJsonValue,
+            };
+          }),
         },
       },
       include: { triggers: true, actions: true },
     });
 
     return NextResponse.json(
-      {
-        workflow: {
-          ...workflow,
-          triggerEvent: workflow.triggers[0]?.type ?? triggerEvent,
-          triggerCondition: workflow.triggers[0]?.config ?? null,
-          actions: workflow.actions.map((a) => ({
-            type: a.type,
-            ...((a.config as Record<string, unknown>) || {}),
-          })),
-        },
-      },
+      { workflow: formatWorkflow({ ...workflow, executions: [] }) },
       { status: 201 }
     );
   } catch (error) {
@@ -126,17 +189,60 @@ export async function PATCH(request: NextRequest) {
 
   if (auth instanceof NextResponse) return auth;
 
-  const session = auth.session; // narrowed: brokerageId is a non-empty string
+  const session = auth.session;
 
   try {
-    const { workflow } = await request.json();
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+
+    const parsed = parseWorkflowTest(body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+    const { triggerEvent, contactId, leadId, data } = parsed.value;
+
+    const tenantId = await sessionTenantId();
+    if (!tenantId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    if (contactId) {
+      const contact = await prisma.contact.findFirst({
+        where: { id: contactId, tenantId },
+        select: { id: true },
+      });
+      if (!contact) {
+        return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
+      }
+    }
+
+    if (leadId) {
+      const lead = await prisma.lead.findFirst({
+        where: {
+          id: leadId,
+          OR: [
+            { contact: { tenantId } },
+            { pipeline: { brokerageId: session.brokerageId } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (!lead) {
+        return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
+      }
+    }
+
     // Only test with provided actions/condition — never persist
     const result = await triggerWorkflows({
-      event: workflow.triggerEvent,
+      event: triggerEvent,
       brokerageId: session.brokerageId,
-      contactId: workflow.contactId,
-      leadId: workflow.leadId,
-      data: workflow.data || {},
+      contactId: contactId ?? undefined,
+      leadId: leadId ?? undefined,
+      data,
     });
     return NextResponse.json(result);
   } catch (error) {

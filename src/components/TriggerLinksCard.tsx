@@ -5,6 +5,7 @@
 import React, { useState } from 'react';
 import useSWR from 'swr';
 import { Link2, Plus, Copy, Loader2 } from 'lucide-react';
+import { withBasePath } from '@/lib/base-path';
 
 interface TriggerLink {
   id: string;
@@ -14,46 +15,66 @@ interface TriggerLink {
   createdAt: string;
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string) => {
+  const r = await fetch(url);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error((body as { error?: string })?.error || 'Failed to load trigger links.');
+  }
+  return body as { links: TriggerLink[] };
+};
 
 export default function TriggerLinksCard() {
-  const { data, error, mutate } = useSWR<{ links: TriggerLink[] }>('/api/links', fetcher);
+  const { data, error, isLoading, mutate } = useSWR<{ links: TriggerLink[] }>('/api/links', fetcher);
   const [label, setLabel] = useState('');
   const [url, setUrl] = useState('');
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setCreating(true);
+    setCreateError(null);
     try {
       const res = await fetch('/api/links', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ label, url }),
       });
-      if (res.ok) {
-        setLabel('');
-        setUrl('');
-        mutate();
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCreateError((body as { error?: string })?.error || 'Failed to create trigger link.');
+        return;
       }
+      setLabel('');
+      setUrl('');
+      mutate();
+    } catch {
+      setCreateError('Network error while creating trigger link.');
     } finally {
       setCreating(false);
     }
   }
 
   function trackingUrl(link: TriggerLink): string {
-    return `/api/links/${link.id}/redirect`;
+    return withBasePath(`/api/links/${link.id}/redirect`);
   }
 
-  function copyTrackingUrl(link: TriggerLink) {
+  async function copyTrackingUrl(link: TriggerLink) {
+    setCopyError(null);
     const full = `${window.location.origin}${trackingUrl(link)}`;
-    navigator.clipboard.writeText(full);
-    setCopiedId(link.id);
-    setTimeout(() => setCopiedId(null), 2000);
+    try {
+      await navigator.clipboard.writeText(full);
+      setCopiedId(link.id);
+      setTimeout(() => setCopiedId((prev) => (prev === link.id ? null : prev)), 2000);
+    } catch {
+      setCopyError('Unable to copy tracking URL to clipboard.');
+    }
   }
 
-  const links = data?.links ?? [];
+  const links = Array.isArray(data?.links) ? data.links : [];
 
   return (
     <div className="space-y-4">
@@ -64,9 +85,10 @@ export default function TriggerLinksCard() {
         </p>
       </div>
 
-      <form onSubmit={handleCreate} className="flex gap-2">
+      <form onSubmit={handleCreate} className="flex flex-wrap sm:flex-nowrap gap-2">
         <input
           placeholder="Label"
+          aria-label="Link label"
           required
           value={label}
           onChange={(e) => setLabel(e.target.value)}
@@ -74,6 +96,7 @@ export default function TriggerLinksCard() {
         />
         <input
           placeholder="https://..."
+          aria-label="Destination URL"
           required
           type="url"
           value={url}
@@ -90,9 +113,27 @@ export default function TriggerLinksCard() {
         </button>
       </form>
 
-      {error && <p className="text-sm text-red-500">Failed to load links.</p>}
+      {createError && (
+        <p role="alert" className="text-sm text-red-600">{createError}</p>
+      )}
+      {copyError && (
+        <p role="alert" className="text-sm text-red-600">{copyError}</p>
+      )}
 
-      {links.length === 0 && !error ? (
+      {isLoading ? (
+        <p className="text-sm text-muted-foreground py-8 text-center">Loading links...</p>
+      ) : error ? (
+        <div role="alert" className="text-center py-6 space-y-2">
+          <p className="text-sm text-red-600">{(error as Error).message}</p>
+          <button
+            type="button"
+            onClick={() => mutate()}
+            className="px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg hover:bg-gray-50"
+          >
+            Retry
+          </button>
+        </div>
+      ) : links.length === 0 ? (
         <p className="text-sm text-muted-foreground py-8 text-center">
           No trigger links yet. Create one to start tracking clicks.
         </p>
@@ -110,9 +151,11 @@ export default function TriggerLinksCard() {
                 <div className="text-xs text-muted-foreground">clicks</div>
               </div>
               <button
+                type="button"
                 onClick={() => copyTrackingUrl(link)}
                 className="p-1.5 rounded hover:bg-muted"
                 title="Copy tracking URL"
+                aria-label={`Copy tracking URL for ${link.label}`}
               >
                 {copiedId === link.id ? (
                   <span className="text-xs text-emerald-600">Copied</span>

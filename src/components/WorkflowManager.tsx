@@ -8,7 +8,7 @@ type Workflow = {
   description: string | null;
   isActive: boolean;
   triggers: { id: string; type: string; config: unknown }[];
-  actions: { id: string; type: string; config: unknown; orderIndex: number }[];
+  actions: { id: string; type: string; config: unknown }[];
 };
 
 async function readError(res: Response, fallback: string): Promise<string> {
@@ -24,17 +24,19 @@ async function readError(res: Response, fallback: string): Promise<string> {
 export default function WorkflowManager({ tenantId }: { tenantId: string }) {
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [prompt, setPrompt] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
 
     const fetchWorkflows = async () => {
       try {
+        setIsLoading(true);
         setLoadError(null);
-        const res = await fetch(`/api/workflows?tenantId=${tenantId}`);
+        const res = await fetch(`/api/workflows?tenantId=${encodeURIComponent(tenantId)}`);
         if (!res.ok) {
           const msg = await readError(res, "Failed to load workflows.");
           if (isMounted) setLoadError(msg);
@@ -42,11 +44,13 @@ export default function WorkflowManager({ tenantId }: { tenantId: string }) {
         }
         const data = await res.json();
         if (isMounted) {
-          setWorkflows(data.workflows ?? []);
+          setWorkflows(Array.isArray(data.workflows) ? data.workflows : []);
         }
       } catch (error) {
         console.error(error);
         if (isMounted) setLoadError("Network error while loading workflows.");
+      } finally {
+        if (isMounted) setIsLoading(false);
       }
     };
 
@@ -55,7 +59,7 @@ export default function WorkflowManager({ tenantId }: { tenantId: string }) {
     return () => {
       isMounted = false;
     };
-  }, [tenantId]);
+  }, [tenantId, reloadTick]);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,10 +81,12 @@ export default function WorkflowManager({ tenantId }: { tenantId: string }) {
 
       setPrompt("");
       // Refresh list after generation
-      const refreshRes = await fetch(`/api/workflows?tenantId=${tenantId}`);
+      const refreshRes = await fetch(`/api/workflows?tenantId=${encodeURIComponent(tenantId)}`);
       if (refreshRes.ok) {
         const data = await refreshRes.json();
-        setWorkflows(data.workflows ?? []);
+        setWorkflows(Array.isArray(data.workflows) ? data.workflows : []);
+      } else {
+        setActionError(await readError(refreshRes, "Workflow created, but failed to refresh the list."));
       }
     } catch (error) {
       console.error(error);
@@ -123,12 +129,23 @@ export default function WorkflowManager({ tenantId }: { tenantId: string }) {
       </form>
 
       {loadError && (
-        <p role="alert" className="mb-4 text-sm text-red-600">{loadError}</p>
+        <div role="alert" className="mb-4 flex items-center gap-3">
+          <p className="text-sm text-red-600">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="px-3 py-1 text-xs font-medium border border-gray-300 rounded-lg hover:bg-gray-50"
+          >
+            Retry
+          </button>
+        </div>
       )}
 
       <div className="space-y-4">
         <h3 className="font-medium text-gray-900">Active Workflows</h3>
-        {loadError ? null : workflows.length === 0 ? (
+        {isLoading ? (
+          <p className="text-sm text-gray-500">Loading workflows...</p>
+        ) : loadError ? null : workflows.length === 0 ? (
           <p className="text-sm text-gray-500 italic">No workflows created yet. Describe an automation above to get started.</p>
         ) : (
           workflows.map((wf) => (
@@ -149,7 +166,7 @@ export default function WorkflowManager({ tenantId }: { tenantId: string }) {
                   <ul className="text-sm space-y-1">
                     {(wf.triggers ?? []).map((t) => (
                       <li key={t.id} className="bg-white px-2 py-1 rounded border border-gray-200 shadow-sm">
-                        ⚡ {t.type} {t.config ? <span className="text-xs text-gray-400">({String(JSON.stringify(t.config))})</span> : null}
+                        {t.type} {t.config ? <span className="text-xs text-gray-400">({String(JSON.stringify(t.config))})</span> : null}
                       </li>
                     ))}
                   </ul>
@@ -159,7 +176,7 @@ export default function WorkflowManager({ tenantId }: { tenantId: string }) {
                   <ul className="text-sm space-y-1">
                     {(wf.actions ?? []).map((a) => (
                       <li key={a.id} className="bg-white px-2 py-1 rounded border border-gray-200 shadow-sm">
-                        ➡️ {a.type} {a.config ? <span className="text-xs text-gray-400">({String(JSON.stringify(a.config))})</span> : null}
+                        {a.type} {a.config ? <span className="text-xs text-gray-400">({String(JSON.stringify(a.config))})</span> : null}
                       </li>
                     ))}
                   </ul>

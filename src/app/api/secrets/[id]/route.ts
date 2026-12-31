@@ -7,6 +7,16 @@ import prisma from '@/lib/db/prisma';
 // The guard's narrowed type makes that shape unrepresentable.
 import { requirePermission } from '@/lib/auth/session-guard';
 import { encrypt, decrypt } from '@/lib/encryption';
+import { parseSecretPatch } from '@/lib/crm/validate';
+
+function safeParseMetadata(raw: string | null): unknown {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Single-secret operations.
@@ -33,13 +43,20 @@ export async function GET(
       return NextResponse.json({ error: 'Secret not found' }, { status: 404 });
     }
 
+    let decryptedValue: string;
+    try {
+      decryptedValue = decrypt(secret.value);
+    } catch {
+      return NextResponse.json({ error: 'Failed to decrypt secret' }, { status: 500 });
+    }
+
     return NextResponse.json(
       {
         id: secret.id,
         category: secret.category,
         label: secret.label,
-        value: decrypt(secret.value),
-        metadata: secret.metadata ? JSON.parse(secret.metadata) : null,
+        value: decryptedValue,
+        metadata: safeParseMetadata(secret.metadata),
       },
       {
         headers: {
@@ -74,22 +91,27 @@ export async function PATCH(
       return NextResponse.json({ error: 'Secret not found' }, { status: 404 });
     }
 
-    let body;
+    let body: unknown;
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { category, label, value, metadata } = body;
+
+    const parsed = parseSecretPatch(body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+    const patch = parsed.value;
 
     const secret = await prisma.secret.update({
       where: { id },
       data: {
-        ...(category !== undefined && { category }),
-        ...(label !== undefined && { label }),
-        ...(value !== undefined && { value: encrypt(value) }),
-        ...(metadata !== undefined && {
-          metadata: metadata ? JSON.stringify(metadata) : null,
+        ...(patch.category !== undefined && { category: patch.category }),
+        ...(patch.label !== undefined && { label: patch.label }),
+        ...(patch.value !== undefined && { value: encrypt(patch.value) }),
+        ...(patch.metadata !== undefined && {
+          metadata: patch.metadata ? JSON.stringify(patch.metadata) : null,
         }),
       },
       select: {
@@ -104,7 +126,7 @@ export async function PATCH(
     return NextResponse.json({
       secret: {
         ...secret,
-        metadata: secret.metadata ? JSON.parse(secret.metadata) : null,
+        metadata: safeParseMetadata(secret.metadata),
       },
     });
   } catch (error) {

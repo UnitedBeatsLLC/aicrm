@@ -84,7 +84,14 @@ interface ExecutionsResponse {
   executions: ExecutionRow[];
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string) => {
+  const r = await fetch(url);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error((body as { error?: string })?.error || 'Failed to load data.');
+  }
+  return body;
+};
 
 const STATUS_ACTIVE = 'ACTIVE';
 const STATUS_PAUSED = 'PAUSED';
@@ -123,7 +130,7 @@ const severityStyle = (severity: DiagnosisReason['severity']) => {
 };
 
 export default function CampaignManager() {
-  const { data, isLoading, mutate } = useSWR<{ campaigns: Campaign[] }>(
+  const { data, error, isLoading, mutate } = useSWR<{ campaigns: Campaign[] }>(
     '/api/campaigns',
     fetcher
   );
@@ -134,27 +141,40 @@ export default function CampaignManager() {
   const [stepType, setStepType] = useState('EMAIL');
   const [stepContent, setStepContent] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  const campaigns = data?.campaigns ?? [];
-  const leads = leadsData?.leads ?? [];
+  const campaigns = Array.isArray(data?.campaigns) ? data.campaigns : [];
+  const leads = Array.isArray(leadsData?.leads) ? leadsData.leads : [];
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
+    setActionError(null);
     try {
       const steps = stepContent.trim()
         ? [{ type: stepType, content: stepContent.trim(), delayHours: 0 }]
         : [];
-      await fetch('/api/campaigns', {
+      const res = await fetch('/api/campaigns', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, status: 'DRAFT', steps }),
       });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError((body as { error?: string })?.error || 'Failed to create campaign.');
+        return;
+      }
       setName('');
       setStepContent('');
       setShowForm(false);
       mutate();
-    } catch (err) {
-      console.error('Failed to create campaign', err);
+    } catch {
+      setActionError('Network error while creating campaign.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -162,25 +182,44 @@ export default function CampaignManager() {
     // Schema/scheduler expect uppercase DRAFT | ACTIVE | PAUSED. Lowercase here
     // used to write a status the hourly scheduler never drained.
     const next = campaign.status === STATUS_ACTIVE ? STATUS_PAUSED : STATUS_ACTIVE;
+    setActionError(null);
+    setBusyId(campaign.id);
     try {
-      await fetch(`/api/campaigns/${campaign.id}`, {
+      const res = await fetch(`/api/campaigns/${campaign.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: next }),
       });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError((body as { error?: string })?.error || 'Failed to update campaign.');
+        return;
+      }
       mutate();
-    } catch (err) {
-      console.error('Failed to update campaign', err);
+    } catch {
+      setActionError('Network error while updating campaign.');
+    } finally {
+      setBusyId(null);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this campaign?')) return;
+    setActionError(null);
+    setBusyId(id);
     try {
-      await fetch(`/api/campaigns/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/campaigns/${id}`, { method: 'DELETE' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError((body as { error?: string })?.error || 'Failed to delete campaign.');
+        return;
+      }
+      if (expanded === id) setExpanded(null);
+      setConfirmDeleteId(null);
       mutate();
-    } catch (err) {
-      console.error('Failed to delete campaign', err);
+    } catch {
+      setActionError('Network error while deleting campaign.');
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -191,12 +230,29 @@ export default function CampaignManager() {
           <Megaphone className="w-5 h-5" /> Campaigns
         </h2>
         <button
-          onClick={() => setShowForm(true)}
+          type="button"
+          onClick={() => {
+            setActionError(null);
+            setShowForm(true);
+          }}
           className="flex items-center gap-1 px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
         >
           <Plus className="w-4 h-4" /> New Campaign
         </button>
       </div>
+
+      {actionError && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-xs font-medium underline hover:no-underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {showForm && (
         <div className="bg-surface border border-gray-200 rounded-xl p-4">
@@ -204,6 +260,7 @@ export default function CampaignManager() {
             <input
               type="text"
               placeholder="Campaign name"
+              aria-label="Campaign name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
@@ -217,6 +274,7 @@ export default function CampaignManager() {
                   onChange={(e) => setStepType(e.target.value)}
                   className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
                   title="Step type the scheduler will execute"
+                  aria-label="Step type"
                 >
                   <option value="EMAIL">Email</option>
                   <option value="SMS">SMS</option>
@@ -225,6 +283,7 @@ export default function CampaignManager() {
                 <input
                   type="text"
                   placeholder="Step content (message body)"
+                  aria-label="Step content"
                   value={stepContent}
                   onChange={(e) => setStepContent(e.target.value)}
                   className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm"
@@ -241,9 +300,10 @@ export default function CampaignManager() {
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
+                disabled={submitting}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 disabled:opacity-50"
               >
-                Create
+                {submitting ? 'Creating...' : 'Create'}
               </button>
             </div>
           </form>
@@ -252,6 +312,17 @@ export default function CampaignManager() {
 
       {isLoading ? (
         <div className="text-center text-gray-400 py-8">Loading campaigns...</div>
+      ) : error ? (
+        <div role="alert" className="text-center py-8 space-y-2">
+          <p className="text-sm text-red-600">{(error as Error).message}</p>
+          <button
+            type="button"
+            onClick={() => mutate()}
+            className="px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg hover:bg-gray-50"
+          >
+            Retry
+          </button>
+        </div>
       ) : campaigns.length === 0 ? (
         <div className="bg-surface rounded-xl border border-gray-200 p-8 text-center text-gray-400">
           No campaigns yet. Create a drip campaign to nurture leads automatically.
@@ -267,7 +338,7 @@ export default function CampaignManager() {
                 <div>
                   <p className="font-semibold text-gray-900">{campaign.name}</p>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    {campaign.steps.length} step{campaign.steps.length === 1 ? '' : 's'}
+                    {(campaign.steps ?? []).length} step{(campaign.steps ?? []).length === 1 ? '' : 's'}
                   </p>
                 </div>
                 <span
@@ -280,12 +351,12 @@ export default function CampaignManager() {
 
               <div className="mt-3 space-y-1">
                 <p className="text-xs font-medium text-gray-500">Steps</p>
-                {campaign.steps.length === 0 ? (
+                {(campaign.steps ?? []).length === 0 ? (
                   <p className="text-xs text-gray-400">
                     No steps yet. Add steps to define the drip sequence.
                   </p>
                 ) : (
-                  campaign.steps.map((step) => (
+                  (campaign.steps ?? []).map((step) => (
                     <div
                       key={step.id}
                       className="text-xs text-gray-600 flex items-center gap-1"
@@ -309,8 +380,10 @@ export default function CampaignManager() {
 
               <div className="mt-4 flex flex-wrap gap-2">
                 <button
+                  type="button"
+                  disabled={busyId === campaign.id}
                   onClick={() => handleToggleStatus(campaign)}
-                  className="flex items-center gap-1 px-3 py-1.5 text-xs border border-gray-300 rounded-lg hover:bg-gray-50"
+                  className="flex items-center gap-1 px-3 py-1.5 text-xs border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
                   title={
                     campaign.status === STATUS_ACTIVE
                       ? 'Pause stops the scheduler from draining this campaign queue'
@@ -328,6 +401,7 @@ export default function CampaignManager() {
                   )}
                 </button>
                 <button
+                  type="button"
                   onClick={() => setExpanded(expanded === campaign.id ? null : campaign.id)}
                   className="flex items-center gap-1 px-3 py-1.5 text-xs border border-gray-300 rounded-lg hover:bg-gray-50"
                   title="View execution log and why steps did or did not run"
@@ -340,12 +414,37 @@ export default function CampaignManager() {
                   )}
                   Activity
                 </button>
-                <button
-                  onClick={() => handleDelete(campaign.id)}
-                  className="flex items-center gap-1 px-3 py-1.5 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50"
-                >
-                  <Trash2 className="w-3 h-3" /> Delete
-                </button>
+                {confirmDeleteId === campaign.id ? (
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={busyId === campaign.id}
+                      onClick={() => handleDelete(campaign.id)}
+                      className="px-2.5 py-1.5 text-xs font-medium bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
+                    >
+                      {busyId === campaign.id ? 'Deleting...' : 'Confirm delete'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === campaign.id}
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg hover:bg-gray-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionError(null);
+                      setConfirmDeleteId(campaign.id);
+                    }}
+                    className="flex items-center gap-1 px-3 py-1.5 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50"
+                  >
+                    <Trash2 className="w-3 h-3" /> Delete
+                  </button>
+                )}
               </div>
 
               {expanded === campaign.id && (
@@ -372,39 +471,43 @@ function CampaignActivity({
   leads: LeadOption[];
   onEnrolled: () => void;
 }) {
-  const { data, isLoading, mutate } = useSWR<ExecutionsResponse>(
+  const { data, error, isLoading, mutate } = useSWR<ExecutionsResponse>(
     `/api/campaigns/${campaignId}/executions?limit=25`,
     fetcher
   );
   const [enrollLeadId, setEnrollLeadId] = useState('');
   const [enrollBusy, setEnrollBusy] = useState(false);
-  const [enrollNote, setEnrollNote] = useState<string | null>(null);
+  const [enrollStatus, setEnrollStatus] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
   const handleEnroll = async () => {
     if (!enrollLeadId) return;
     setEnrollBusy(true);
-    setEnrollNote(null);
+    setEnrollStatus(null);
     try {
       const res = await fetch(`/api/campaigns/${campaignId}/enroll`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ leadId: enrollLeadId }),
       });
-      const body = await res.json();
+      const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setEnrollNote(body.error || 'Enroll failed');
+        setEnrollStatus({ tone: 'error', text: (body as { error?: string })?.error || 'Enroll failed' });
       } else {
-        setEnrollNote(body.message || 'Enrolled');
+        setEnrollStatus({ tone: 'success', text: (body as { message?: string })?.message || 'Lead enrolled.' });
         setEnrollLeadId('');
         mutate();
         onEnrolled();
       }
     } catch {
-      setEnrollNote('Enroll failed');
+      setEnrollStatus({ tone: 'error', text: 'Network error while enrolling lead.' });
     } finally {
       setEnrollBusy(false);
     }
   };
+
+  const summary = data?.summary;
+  const reasons = Array.isArray(data?.reasons) ? data.reasons : [];
+  const executions = Array.isArray(data?.executions) ? data.executions : [];
 
   return (
     <div className="mt-4 border-t border-gray-100 pt-4 space-y-3">
@@ -415,6 +518,7 @@ function CampaignActivity({
           onChange={(e) => setEnrollLeadId(e.target.value)}
           className="px-2 py-1.5 border border-gray-300 rounded-lg text-xs min-w-[12rem]"
           title="Lead to enqueue onto every step of this campaign"
+          aria-label="Lead to enroll in campaign"
         >
           <option value="">Select a lead…</option>
           {leads.map((l) => (
@@ -424,6 +528,7 @@ function CampaignActivity({
           ))}
         </select>
         <button
+          type="button"
           onClick={handleEnroll}
           disabled={!enrollLeadId || enrollBusy}
           className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -435,31 +540,47 @@ function CampaignActivity({
         >
           {enrollBusy ? 'Enrolling…' : 'Enroll lead'}
         </button>
-        {enrollNote && <span className="text-xs text-gray-600">{enrollNote}</span>}
+        {enrollStatus && (
+          <span
+            role={enrollStatus.tone === 'error' ? 'alert' : 'status'}
+            className={`text-xs ${enrollStatus.tone === 'error' ? 'text-red-600' : 'text-green-700'}`}
+          >
+            {enrollStatus.text}
+          </span>
+        )}
       </div>
 
       {isLoading ? (
         <p className="text-xs text-gray-400">Loading execution log…</p>
-      ) : !data ? (
-        <p className="text-xs text-gray-400">Could not load execution log.</p>
+      ) : error || !summary ? (
+        <div role="alert" className="flex items-center gap-2 text-xs text-red-600">
+          <span>{error ? (error as Error).message : 'Could not load execution log.'}</span>
+          <button
+            type="button"
+            onClick={() => mutate()}
+            className="underline font-medium hover:no-underline"
+          >
+            Retry
+          </button>
+        </div>
       ) : (
         <>
           <div className="flex flex-wrap gap-2 text-xs text-gray-600">
             <span className="px-2 py-0.5 rounded-full bg-gray-100">
-              {data.summary.enrolledLeads} lead{data.summary.enrolledLeads === 1 ? '' : 's'} enrolled
+              {summary.enrolledLeads ?? 0} lead{summary.enrolledLeads === 1 ? '' : 's'} enrolled
             </span>
-            <span className="px-2 py-0.5 rounded-full bg-gray-100">{data.summary.queued} queued</span>
+            <span className="px-2 py-0.5 rounded-full bg-gray-100">{summary.queued ?? 0} queued</span>
             <span className="px-2 py-0.5 rounded-full bg-green-100 text-green-700">
-              {data.summary.completed} completed
+              {summary.completed ?? 0} completed
             </span>
             <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700">
-              {data.summary.failed} failed
+              {summary.failed ?? 0} failed
             </span>
           </div>
 
           <div className="space-y-2">
             <p className="text-xs font-medium text-gray-500">Why did nothing happen?</p>
-            {data.reasons.map((r) => (
+            {reasons.map((r) => (
               <div
                 key={r.code}
                 className={`border rounded-lg px-3 py-2 text-xs ${severityStyle(r.severity)}`}
@@ -470,7 +591,7 @@ function CampaignActivity({
             ))}
           </div>
 
-          {data.executions.length === 0 ? (
+          {executions.length === 0 ? (
             <p className="text-xs text-gray-400">No execution rows yet.</p>
           ) : (
             <div className="overflow-x-auto">
@@ -485,8 +606,8 @@ function CampaignActivity({
                   </tr>
                 </thead>
                 <tbody>
-                  {data.executions.map((row) => {
-                    const name = row.lead
+                  {executions.map((row) => {
+                    const name = row.lead?.contact
                       ? `${row.lead.contact.firstName} ${row.lead.contact.lastName ?? ''}`.trim()
                       : row.id;
                     return (

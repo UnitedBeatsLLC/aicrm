@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
 import { encrypt } from '@/lib/encryption';
+import {
+  SECRET_CATEGORY_VALUES,
+  parseSecretCreate,
+} from '@/lib/crm/validate';
 
 const SECRET_CATEGORIES = [
   { value: 'api_key', label: 'API Keys', icon: 'key' },
@@ -10,6 +14,15 @@ const SECRET_CATEGORIES = [
   { value: 'note', label: 'Notes & Important Info', icon: 'file' },
   { value: 'other', label: 'Other', icon: 'box' },
 ] as const;
+
+function safeParseMetadata(raw: string | null): unknown {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Secure Vault — stores encrypted secrets organized by category.
@@ -23,6 +36,9 @@ export async function GET(request: NextRequest) {
   const session = auth.session; // narrowed: brokerageId is a non-empty string
 
   const category = new URL(request.url).searchParams.get('category');
+  if (category && category !== 'all' && !(SECRET_CATEGORY_VALUES as readonly string[]).includes(category)) {
+    return NextResponse.json({ error: 'Invalid category filter' }, { status: 400 });
+  }
 
   try {
     const secrets = await prisma.secret.findMany({
@@ -45,7 +61,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       secrets: secrets.map((s) => ({
         ...s,
-        metadata: s.metadata ? JSON.parse(s.metadata) : null,
+        metadata: safeParseMetadata(s.metadata),
       })),
       categories: SECRET_CATEGORIES,
     });
@@ -66,24 +82,18 @@ export async function POST(request: NextRequest) {
   const session = auth.session; // narrowed: brokerageId is a non-empty string
 
   try {
-    let body;
+    let body: unknown;
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-    }
-    const { category, label, value, metadata } = body;
-
-    if (!category || !label || !value) {
-      return NextResponse.json(
-        { error: 'Category, label, and value are required' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
 
-    if (!SECRET_CATEGORIES.some((c) => c.value === category)) {
-      return NextResponse.json({ error: 'Invalid category' }, { status: 400 });
+    const parsed = parseSecretCreate(body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
+    const { category, label, value, metadata } = parsed.value;
 
     const secret = await prisma.secret.create({
       data: {
@@ -107,7 +117,7 @@ export async function POST(request: NextRequest) {
       {
         secret: {
           ...secret,
-          metadata: secret.metadata ? JSON.parse(secret.metadata) : null,
+          metadata: safeParseMetadata(secret.metadata),
         },
       },
       { status: 201 }

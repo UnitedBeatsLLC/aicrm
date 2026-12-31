@@ -7,7 +7,18 @@
 import { useCallback, useState } from 'react';
 import useSWR from 'swr';
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string) => {
+  const r = await fetch(url);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error(
+      typeof body?.error === 'string' && body.error.trim()
+        ? body.error
+        : 'Failed to load setup templates.',
+    );
+  }
+  return body;
+};
 
 type Summary = {
   pipelineCount: number;
@@ -69,7 +80,10 @@ function SummaryChips({ s }: { s: Summary }) {
 }
 
 export default function SetupTemplatesCard() {
-  const { data, mutate } = useSWR('/api/setup-templates', fetcher);
+  const { data, error: loadError, isLoading, mutate } = useSWR<{ templates: TemplateRow[] }>(
+    '/api/setup-templates',
+    fetcher,
+  );
   const templates: TemplateRow[] = data?.templates ?? [];
 
   const [name, setName] = useState('');
@@ -77,6 +91,8 @@ export default function SetupTemplatesCard() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [confirmApplyId, setConfirmApplyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const snapshot = useCallback(async () => {
     if (!name.trim()) {
@@ -96,11 +112,11 @@ export default function SetupTemplatesCard() {
           mode: 'snapshot',
         }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Failed to snapshot');
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((json as { error?: string })?.error || 'Failed to snapshot');
       setName('');
       setDescription('');
-      setNotice('Snapshot saved as "' + json.template.name + '".');
+      setNotice('Snapshot saved as "' + (json as { template?: { name?: string } })?.template?.name + '".');
       await mutate();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to snapshot');
@@ -112,23 +128,20 @@ export default function SetupTemplatesCard() {
   const apply = useCallback(
     async (t: TemplateRow) => {
       if (!t.summary) return;
-      const ok = window.confirm(
-        'Apply "' +
-          t.name +
-          '" to this tenant?\n\n' +
-          'This copies pipelines, workflows, funnels, and branding into your account. ' +
-          'Existing items with the same name are skipped. Copied workflows start inactive ' +
-          'and copied pages start unpublished.'
-      );
-      if (!ok) return;
+      if (confirmApplyId !== t.id) {
+        setConfirmApplyId(t.id);
+        setConfirmDeleteId(null);
+        return;
+      }
       setBusy('apply:' + t.id);
       setError(null);
       setNotice(null);
       try {
         const res = await fetch(`/api/setup-templates/${t.id}/apply`, { method: 'POST' });
-        const json = (await res.json()) as ApplyResult & { error?: string };
-        if (!res.ok) throw new Error(json.error || 'Failed to apply');
+        const json = (await res.json().catch(() => ({}))) as Partial<ApplyResult> & { error?: string };
+        if (!res.ok || !json.counts) throw new Error(json.error || 'Failed to apply');
         const c = json.counts;
+        setConfirmApplyId(null);
         setNotice(
           'Applied. Created: ' +
             c.pipelinesCreated +
@@ -152,19 +165,24 @@ export default function SetupTemplatesCard() {
         setBusy(null);
       }
     },
-    []
+    [confirmApplyId]
   );
 
   const remove = useCallback(
     async (t: TemplateRow) => {
-      if (!window.confirm('Delete template "' + t.name + '"? The setup itself is not affected.')) return;
+      if (confirmDeleteId !== t.id) {
+        setConfirmDeleteId(t.id);
+        setConfirmApplyId(null);
+        return;
+      }
       setBusy('delete:' + t.id);
       setError(null);
       setNotice(null);
       try {
         const res = await fetch(`/api/setup-templates/${t.id}`, { method: 'DELETE' });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || 'Failed to delete');
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error((json as { error?: string })?.error || 'Failed to delete');
+        setConfirmDeleteId(null);
         setNotice('Template deleted.');
         await mutate();
       } catch (e) {
@@ -173,7 +191,7 @@ export default function SetupTemplatesCard() {
         setBusy(null);
       }
     },
-    [mutate]
+    [confirmDeleteId, mutate]
   );
 
   return (
@@ -184,12 +202,12 @@ export default function SetupTemplatesCard() {
       </p>
 
       {error && (
-        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>
+        <div role="alert" style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>
           {error}
         </div>
       )}
       {notice && (
-        <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#15803d', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>
+        <div role="status" style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#15803d', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>
           {notice}
         </div>
       )}
@@ -206,12 +224,21 @@ export default function SetupTemplatesCard() {
             <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="optional" style={inputStyle} />
           </label>
         </div>
-        <button onClick={snapshot} disabled={busy === 'snapshot'} style={primaryBtn}>
+        <button type="button" onClick={snapshot} disabled={busy === 'snapshot'} style={primaryBtn}>
           {busy === 'snapshot' ? 'Capturing…' : 'Capture snapshot'}
         </button>
       </fieldset>
 
-      {templates.length === 0 ? (
+      {loadError ? (
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#b91c1c', fontSize: 13 }}>
+          <span>{loadError instanceof Error ? loadError.message : 'Failed to load setup templates.'}</span>
+          <button type="button" onClick={() => mutate()} style={smallBtn}>
+            Retry
+          </button>
+        </div>
+      ) : isLoading && !data ? (
+        <p style={{ color: '#64748b', fontSize: 13 }}>Loading templates…</p>
+      ) : templates.length === 0 ? (
         <p style={{ color: '#94a3b8', fontSize: 13 }}>No templates yet. Capture one above.</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -235,19 +262,72 @@ export default function SetupTemplatesCard() {
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                  <button
-                    onClick={() => apply(t)}
-                    disabled={busy !== null || !t.summary || t.summary.isEmpty}
-                    title={t.summary?.isEmpty ? 'Bundle is empty — nothing to apply' : undefined}
-                    style={smallBtn}
-                  >
-                    {busy === 'apply:' + t.id ? 'Applying…' : 'Apply'}
-                  </button>
-                  <button onClick={() => remove(t)} disabled={busy !== null} style={smallBtn}>
-                    {busy === 'delete:' + t.id ? 'Deleting…' : 'Delete'}
-                  </button>
+                  {confirmApplyId === t.id ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => apply(t)}
+                        disabled={busy !== null}
+                        style={{ ...smallBtn, background: '#2563eb', color: '#fff', borderColor: '#2563eb' }}
+                      >
+                        {busy === 'apply:' + t.id ? 'Applying…' : 'Confirm Apply'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmApplyId(null)}
+                        disabled={busy !== null}
+                        style={smallBtn}
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : confirmDeleteId === t.id ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => remove(t)}
+                        disabled={busy !== null}
+                        style={{ ...smallBtn, background: '#dc2626', color: '#fff', borderColor: '#dc2626' }}
+                      >
+                        {busy === 'delete:' + t.id ? 'Deleting…' : 'Confirm Delete'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        disabled={busy !== null}
+                        style={smallBtn}
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => apply(t)}
+                        disabled={busy !== null || !t.summary || t.summary.isEmpty}
+                        title={t.summary?.isEmpty ? 'Bundle is empty — nothing to apply' : undefined}
+                        style={smallBtn}
+                      >
+                        {busy === 'apply:' + t.id ? 'Applying…' : 'Apply'}
+                      </button>
+                      <button type="button" onClick={() => remove(t)} disabled={busy !== null} style={smallBtn}>
+                        {busy === 'delete:' + t.id ? 'Deleting…' : 'Delete'}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
+              {confirmApplyId === t.id && (
+                <p role="status" style={{ fontSize: 12, color: '#475569', marginTop: 8, marginBottom: 0 }}>
+                  Apply &ldquo;{t.name}&rdquo; to this tenant? Copies pipelines, workflows, funnels, and branding (same-named items are skipped; copied workflows start inactive and pages unpublished).
+                </p>
+              )}
+              {confirmDeleteId === t.id && (
+                <p role="alert" style={{ fontSize: 12, color: '#b91c1c', marginTop: 8, marginBottom: 0 }}>
+                  Delete template &ldquo;{t.name}&rdquo;? Your live tenant setup will not be changed.
+                </p>
+              )}
             </div>
           ))}
         </div>

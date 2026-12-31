@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
-
-const TRANSACTION_STATUSES = ['under_contract', 'closed', 'canceled'];
+import {
+  parseTransactionCreate,
+  parseTransactionStatusStrict,
+} from '@/lib/crm/validate';
 
 export async function GET(request: NextRequest) {
   const auth = await requirePermission('leads', 'read');
@@ -18,8 +20,14 @@ export async function GET(request: NextRequest) {
   const where: Record<string, unknown> = {
     brokerageId: session.brokerageId,
   };
-  if (status) where.status = status;
-  if (propertyId) where.propertyId = propertyId;
+  if (status) {
+    const parsedStatus = parseTransactionStatusStrict(status);
+    if (!parsedStatus.ok) {
+      return NextResponse.json({ error: parsedStatus.error }, { status: 400 });
+    }
+    where.status = parsedStatus.value;
+  }
+  if (propertyId && propertyId.trim()) where.propertyId = propertyId.trim();
 
   try {
     const [transactions, total] = await Promise.all([
@@ -57,102 +65,88 @@ export async function POST(request: NextRequest) {
   if (auth instanceof NextResponse) return auth;
   const session = auth.session;
 
-  let body;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const {
-    propertyId,
-    contactId,
-    offerId,
-    agentId,
-    status,
-    salePrice,
-    contractDate,
-    closeDate,
-    commissionPercent,
-    commissionAmount,
-    notes,
-  } = body as {
-    propertyId?: string | null;
-    contactId?: string | null;
-    offerId?: string | null;
-    agentId?: string | null;
-    status?: string;
-    salePrice?: number | null;
-    contractDate?: string | null;
-    closeDate?: string | null;
-    commissionPercent?: number | null;
-    commissionAmount?: number | null;
-    notes?: string | null;
-  };
-
-  if (status !== undefined && !TRANSACTION_STATUSES.includes(status)) {
-    return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
+  const parsed = parseTransactionCreate(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
-  if (salePrice !== undefined && salePrice !== null && (!Number.isFinite(salePrice) || salePrice < 0)) {
-    return NextResponse.json({ error: 'salePrice must be a non-negative number' }, { status: 400 });
-  }
-  if (
-    commissionPercent !== undefined &&
-    commissionPercent !== null &&
-    (!Number.isFinite(commissionPercent) || commissionPercent < 0)
-  ) {
-    return NextResponse.json({ error: 'commissionPercent must be a non-negative number' }, { status: 400 });
-  }
-  if (
-    commissionAmount !== undefined &&
-    commissionAmount !== null &&
-    (!Number.isFinite(commissionAmount) || commissionAmount < 0)
-  ) {
-    return NextResponse.json({ error: 'commissionAmount must be a non-negative number' }, { status: 400 });
-  }
+  const input = parsed.value;
 
   try {
-    if (propertyId) {
+    if (input.propertyId) {
       const property = await prisma.property.findFirst({
-        where: { id: propertyId, brokerageId: session.brokerageId },
+        where: { id: input.propertyId, brokerageId: session.brokerageId },
         select: { id: true },
       });
       if (!property) return NextResponse.json({ error: 'Property not found' }, { status: 404 });
     }
-    if (offerId) {
+
+    if (input.offerId) {
       const offer = await prisma.offer.findFirst({
-        where: { id: offerId, brokerageId: session.brokerageId },
-        select: { id: true },
+        where: { id: input.offerId, brokerageId: session.brokerageId },
+        select: { id: true, propertyId: true },
       });
       if (!offer) return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
+      if (input.propertyId && offer.propertyId !== input.propertyId) {
+        return NextResponse.json(
+          { error: 'Offer does not belong to the selected property' },
+          { status: 400 }
+        );
+      }
     }
-    if (contactId) {
+
+    if (input.contactId) {
       const brokerage = await prisma.brokerage.findUnique({
         where: { id: session.brokerageId },
         select: { tenantId: true },
       });
       if (!brokerage) return NextResponse.json({ error: 'Brokerage not found' }, { status: 404 });
       const contact = await prisma.contact.findFirst({
-        where: { id: contactId, tenantId: brokerage.tenantId },
+        where: { id: input.contactId, tenantId: brokerage.tenantId },
         select: { id: true },
       });
       if (!contact) return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
     }
 
+    // Transaction.agentId references legacy AgentProfile (not Agent).
+    let resolvedAgentProfileId: string | null = null;
+    if (input.agentId) {
+      const agentProfile = await prisma.agentProfile.findFirst({
+        where: { id: input.agentId, brokerageId: session.brokerageId },
+        select: { id: true },
+      });
+      if (!agentProfile) {
+        return NextResponse.json({ error: 'Agent not found' }, { status: 404 });
+      }
+      resolvedAgentProfileId = agentProfile.id;
+    } else if (session.userId) {
+      const fallbackProfile = await prisma.agentProfile.findFirst({
+        where: { userId: session.userId, brokerageId: session.brokerageId },
+        select: { id: true },
+      });
+      resolvedAgentProfileId = fallbackProfile?.id ?? null;
+    }
+
     const transaction = await prisma.transaction.create({
       data: {
         brokerageId: session.brokerageId,
-        agentId: agentId ?? session.agentId ?? null,
-        propertyId: propertyId ?? null,
-        contactId: contactId ?? null,
-        offerId: offerId ?? null,
-        status: status ?? 'under_contract',
-        salePrice: salePrice ?? null,
-        contractDate: contractDate ? new Date(contractDate) : null,
-        closeDate: closeDate ? new Date(closeDate) : null,
-        commissionPercent: commissionPercent ?? null,
-        commissionAmount: commissionAmount ?? null,
-        notes: notes ?? null,
+        agentId: resolvedAgentProfileId,
+        propertyId: input.propertyId,
+        contactId: input.contactId,
+        offerId: input.offerId,
+        status: input.status,
+        salePrice: input.salePrice,
+        contractDate: input.contractDate,
+        closeDate: input.closeDate,
+        commissionPercent: input.commissionPercent,
+        commissionAmount: input.commissionAmount,
+        notes: input.notes,
       },
       include: {
         property: { select: { id: true, address: true, city: true, state: true, listPrice: true, status: true } },

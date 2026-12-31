@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parseMilestonePatch } from '@/lib/crm/validate';
 
 export async function PATCH(
   request: NextRequest,
@@ -11,26 +12,18 @@ export async function PATCH(
   const session = auth.session;
   const { id, milestoneId } = await params;
 
-  let body;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { label, dueDate, order, completed } = body as {
-    label?: string;
-    dueDate?: string | null;
-    order?: number;
-    completed?: boolean;
-  };
-
-  if (label !== undefined && (typeof label !== 'string' || !label.trim())) {
-    return NextResponse.json({ error: 'label must be a non-empty string' }, { status: 400 });
+  const parsed = parseMilestonePatch(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
-  if (order !== undefined && (!Number.isInteger(order) || order < 0)) {
-    return NextResponse.json({ error: 'order must be a non-negative integer' }, { status: 400 });
-  }
+  const patch = parsed.value;
 
   try {
     const existing = await prisma.transactionMilestone.findFirst({
@@ -42,11 +35,11 @@ export async function PATCH(
     }
 
     const data: Record<string, unknown> = {};
-    if (label !== undefined) data.label = label.trim();
-    if (dueDate !== undefined) data.dueDate = dueDate ? new Date(dueDate) : null;
-    if (order !== undefined) data.order = order;
-    if (completed !== undefined) {
-      data.completedAt = completed ? (existing.completedAt ?? new Date()) : null;
+    if (patch.label !== undefined) data.label = patch.label;
+    if (patch.dueDate !== undefined) data.dueDate = patch.dueDate;
+    if (patch.order !== undefined) data.order = patch.order;
+    if (patch.completed !== undefined) {
+      data.completedAt = patch.completed ? (existing.completedAt ?? new Date()) : null;
     }
 
     const milestone = await prisma.transactionMilestone.update({

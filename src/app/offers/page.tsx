@@ -82,7 +82,7 @@ function contactName(c: Offer['contact']): string {
 }
 
 function offerRatio(o: Offer): string {
-  if (!o.property.listPrice) return '—';
+  if (!o.property?.listPrice) return '—';
   return `${Math.round((o.amount / o.property.listPrice) * 100)}% of list`;
 }
 
@@ -91,6 +91,8 @@ export default function OffersPage() {
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const limit = 20;
 
   // Create form state
@@ -117,7 +119,7 @@ export default function OffersPage() {
     pagination: { page: number; limit: number; total: number; totalPages: number };
   }>(`/api/offers?${params}`, fetcher);
 
-  const { data: propData } = useSWR<{ properties: OfferProperty[] }>(
+  const { data: propData, error: propError, mutate: mutateProps } = useSWR<{ properties: OfferProperty[] }>(
     '/api/properties?limit=100',
     fetcher,
   );
@@ -182,14 +184,24 @@ export default function OffersPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this offer?')) return;
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      return;
+    }
+    setDeletingId(id);
     setActionError(null);
     try {
       const res = await fetch(`/api/offers/${id}`, { method: 'DELETE' });
-      if (res.ok) mutate();
-      else setActionError(await readError(res, 'Failed to delete offer.'));
+      if (res.ok) {
+        setConfirmDeleteId(null);
+        mutate();
+      } else {
+        setActionError(await readError(res, 'Failed to delete offer.'));
+      }
     } catch {
       setActionError('Network error while deleting offer.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -199,7 +211,14 @@ export default function OffersPage() {
     const ca = editCounterAmount[o.id];
     const ct = editCounterTerms[o.id];
     if (st) body.status = st;
-    if (ca !== undefined && ca !== '') body.counterAmount = Number(ca);
+    if (ca !== undefined && ca !== '') {
+      const parsedCa = Number(ca);
+      if (!Number.isFinite(parsedCa) || parsedCa <= 0) {
+        setActionError('Counter amount must be a positive number.');
+        return;
+      }
+      body.counterAmount = parsedCa;
+    }
     if (ct !== undefined && ct !== '') body.counterTerms = ct;
     if (Object.keys(body).length === 0) {
       setExpanded(null);
@@ -247,13 +266,25 @@ export default function OffersPage() {
                 required
                 className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
               >
-                <option value="">Select a property…</option>
+                <option value="">{propError ? 'Failed to load properties' : 'Select a property…'}</option>
                 {properties.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.address}, {p.city}
                   </option>
                 ))}
               </select>
+              {propError && (
+                <span className="mt-1 flex items-center gap-2 text-xs text-red-600">
+                  <span>Could not load listings.</span>
+                  <button
+                    type="button"
+                    onClick={() => mutateProps()}
+                    className="underline font-medium"
+                  >
+                    Retry
+                  </button>
+                </span>
+              )}
             </label>
             <label className="block text-sm">
               <span className="text-muted-foreground">Offer amount (USD)</span>
@@ -367,18 +398,20 @@ export default function OffersPage() {
             const color = STATUS_COLOR[o.status] ?? '#64748b';
             return (
               <div key={o.id} className="rounded-lg border">
-                <div
-                  className="flex items-center gap-4 p-4 cursor-pointer hover:bg-muted/50 transition-colors"
+                <button
+                  type="button"
+                  aria-expanded={open}
                   onClick={() => {
                     setExpanded(open ? null : o.id);
                     setEditStatus((p) => ({ ...p, [o.id]: o.status }));
                     setEditCounterAmount((p) => ({ ...p, [o.id]: o.counterAmount != null ? String(o.counterAmount) : '' }));
                     setEditCounterTerms((p) => ({ ...p, [o.id]: o.counterTerms ?? '' }));
                   }}
+                  className="w-full text-left flex items-center gap-4 p-4 cursor-pointer hover:bg-muted/50 transition-colors"
                 >
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium truncate">{o.property.address}</span>
+                      <span className="font-medium truncate">{o.property?.address ?? 'Property'}</span>
                       <span
                         className="text-xs px-1.5 py-0.5 rounded"
                         style={{ backgroundColor: color + '20', color }}
@@ -387,7 +420,7 @@ export default function OffersPage() {
                       </span>
                     </div>
                     <div className="text-xs text-muted-foreground mt-0.5">
-                      {o.property.city}, {o.property.state} · {contactName(o.contact)}
+                      {o.property ? `${o.property.city}, ${o.property.state}` : 'Listing unavailable'} · {contactName(o.contact)}
                       {o.offeredAt && <> · offered {fmtDate(o.offeredAt)}</>}
                     </div>
                   </div>
@@ -396,14 +429,14 @@ export default function OffersPage() {
                     <div className="text-xs text-muted-foreground">{offerRatio(o)}</div>
                   </div>
                   {open ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
-                </div>
+                </button>
 
                 {open && (
                   <div className="border-t p-4 space-y-3 text-sm">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
                         <div className="text-xs text-muted-foreground">List price</div>
-                        <div className="font-medium">{fmtPrice(o.property.listPrice)}</div>
+                        <div className="font-medium">{fmtPrice(o.property?.listPrice ?? null)}</div>
                       </div>
                       <div>
                         <div className="text-xs text-muted-foreground">Offer amount</div>
@@ -467,14 +500,35 @@ export default function OffersPage() {
                       >
                         Save
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(o.id)}
-                        title="Delete this offer"
-                        className="inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs text-destructive hover:bg-destructive/10"
-                      >
-                        <Trash2 className="w-3 h-3" /> Delete
-                      </button>
+                      {confirmDeleteId === o.id ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={deletingId === o.id}
+                            onClick={() => handleDelete(o.id)}
+                            className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                          >
+                            {deletingId === o.id ? 'Deleting…' : 'Confirm Delete'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingId === o.id}
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="rounded-md border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(o.id)}
+                          title="Delete this offer"
+                          className="inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs text-destructive hover:bg-destructive/10"
+                        >
+                          <Trash2 className="w-3 h-3" /> Delete
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}

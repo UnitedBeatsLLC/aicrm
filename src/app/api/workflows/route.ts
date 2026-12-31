@@ -8,17 +8,30 @@ export async function POST(req: Request) {
     const guard = await requirePermission("workflows", "create");
     if (guard instanceof NextResponse) return guard;
 
-    let parsed;
+    let parsed: unknown;
     try {
       parsed = await req.json();
     } catch {
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { tenantId: requestedTenant, prompt } = parsed;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+    }
+    const { tenantId: requestedTenant, prompt } = parsed as {
+      tenantId?: unknown;
+      prompt?: unknown;
+    };
 
-    if (!prompt) {
+    if (typeof prompt !== 'string' || !prompt.trim()) {
       return NextResponse.json(
-        { error: "prompt is required" },
+        { error: 'prompt is required' },
+        { status: 400 }
+      );
+    }
+    const trimmedPrompt = prompt.trim();
+    if (trimmedPrompt.length > 2000) {
+      return NextResponse.json(
+        { error: 'prompt must be 2000 characters or fewer' },
         { status: 400 }
       );
     }
@@ -28,7 +41,9 @@ export async function POST(req: Request) {
     // supplied, which let any authenticated user write into another brokerage.
     // `tenantForRequest` also 403s if the client names a different tenant, so a
     // confused or probing caller gets a loud refusal rather than someone else's data.
-    const auth = await tenantForRequest(requestedTenant);
+    const auth = await tenantForRequest(
+      typeof requestedTenant === 'string' ? requestedTenant : null
+    );
     if (auth.error) {
       return NextResponse.json(
         { error: auth.error === 'forbidden' ? 'tenantId does not match your session' : 'Unauthorized' },
@@ -39,12 +54,16 @@ export async function POST(req: Request) {
 
     // Simulate LLM NLP parsing of the prompt into workflow logic
     // In a real scenario, this would route through HyperNexus to OpenAI/Gemini/etc.
+    const preview =
+      trimmedPrompt.length > 30
+        ? `${trimmedPrompt.slice(0, 30)}...`
+        : trimmedPrompt;
     const mockParsedWorkflow = {
-      name: `Automated Workflow from: "${prompt.substring(0, 30)}..."`,
-      description: `Generated based on user intent: ${prompt}`,
-      triggerType: "INCOMING_SMS",
-      actionType: "UPDATE_STAGE",
-      actionConfig: { stage: "Hot" },
+      name: `Automated Workflow from: "${preview}"`,
+      description: `Generated based on user intent: ${trimmedPrompt.slice(0, 970)}`,
+      triggerType: 'INCOMING_SMS',
+      actionType: 'UPDATE_STAGE',
+      actionConfig: { stage: 'Hot' },
     };
 
     // Save the parsed workflow to the database

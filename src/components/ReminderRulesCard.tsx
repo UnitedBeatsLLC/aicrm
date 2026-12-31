@@ -49,14 +49,20 @@ export default function ReminderRulesCard() {
   const [days, setDays] = useState('3');
   const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const rules = data?.rules ?? [];
-  const totalMissed = rules.reduce((sum, r) => sum + r.missedCount, 0);
+  const totalMissed = rules.reduce((sum, r) => sum + (r.missedCount ?? 0), 0);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
+    const parsedDays = Math.floor(Number(days));
+    if (!Number.isFinite(parsedDays) || parsedDays < 1) {
+      setActionError('Stale after must be a whole number of at least 1 day.');
+      return;
+    }
     setCreating(true);
     setActionError(null);
     try {
@@ -66,7 +72,7 @@ export default function ReminderRulesCard() {
         body: JSON.stringify({
           name: name.trim(),
           stage: stage || null,
-          days: Number(days) || 3,
+          days: parsedDays,
         }),
       });
       if (res.ok) {
@@ -85,13 +91,20 @@ export default function ReminderRulesCard() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm('Delete this reminder rule?')) return;
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      return;
+    }
     setDeletingId(id);
     setActionError(null);
     try {
       const res = await fetch(`/api/reminders/${id}`, { method: 'DELETE' });
-      if (res.ok) mutate();
-      else setActionError(await readError(res, 'Failed to delete reminder rule.'));
+      if (res.ok) {
+        setConfirmDeleteId(null);
+        mutate();
+      } else {
+        setActionError(await readError(res, 'Failed to delete reminder rule.'));
+      }
     } catch {
       setActionError('Network error while deleting reminder rule.');
     } finally {
@@ -172,9 +185,16 @@ export default function ReminderRulesCard() {
       )}
 
       {error ? (
-        <p role="alert" className="text-sm text-red-600">
-          {error instanceof Error ? error.message : 'Failed to load reminder rules.'}
-        </p>
+        <div role="alert" className="flex items-center gap-3 text-sm text-red-600">
+          <span>{error instanceof Error ? error.message : 'Failed to load reminder rules.'}</span>
+          <button
+            type="button"
+            onClick={() => mutate()}
+            className="px-2.5 py-1 rounded border border-red-200 text-xs font-medium hover:bg-red-50"
+          >
+            Retry
+          </button>
+        </div>
       ) : !data ? (
         <div className="flex items-center justify-center py-8 text-muted-foreground">
           <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading rules…
@@ -196,22 +216,43 @@ export default function ReminderRulesCard() {
               <div className="text-right shrink-0">
                 <div
                   className="text-lg font-semibold"
-                  style={{ color: r.missedCount > 0 ? '#d97706' : '#059669' }}
+                  style={{ color: (r.missedCount ?? 0) > 0 ? '#d97706' : '#059669' }}
                 >
-                  {r.missedCount}
+                  {r.missedCount ?? 0}
                 </div>
                 <div className="text-xs text-muted-foreground">missed</div>
               </div>
-              <button
-                type="button"
-                onClick={() => handleDelete(r.id)}
-                disabled={deletingId === r.id}
-                className="p-2 text-muted-foreground hover:text-destructive disabled:opacity-50"
-                title={deletingId === r.id ? 'Deleting rule…' : 'Delete rule'}
-                aria-label={`Delete rule ${r.name}`}
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              {confirmDeleteId === r.id ? (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(r.id)}
+                    disabled={deletingId === r.id}
+                    className="px-2.5 py-1 rounded bg-red-600 text-white text-xs font-medium hover:bg-red-700 disabled:opacity-50"
+                  >
+                    {deletingId === r.id ? 'Deleting…' : 'Confirm Delete'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(null)}
+                    disabled={deletingId === r.id}
+                    className="px-2.5 py-1 rounded border text-xs text-muted-foreground hover:bg-muted disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleDelete(r.id)}
+                  disabled={deletingId === r.id}
+                  className="p-2 text-muted-foreground hover:text-destructive disabled:opacity-50"
+                  title={deletingId === r.id ? 'Deleting rule…' : 'Delete rule'}
+                  aria-label={`Delete rule ${r.name}`}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
             </div>
           ))}
         </div>

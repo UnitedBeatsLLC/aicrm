@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
-
-const TRANSACTION_STATUSES = ['under_contract', 'closed', 'canceled'];
+import { parseTransactionPatch } from '@/lib/crm/validate';
 
 export async function PATCH(
   request: NextRequest,
@@ -13,110 +12,76 @@ export async function PATCH(
   const session = auth.session;
   const { id } = await params;
 
-  let body;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const {
-    propertyId,
-    contactId,
-    offerId,
-    agentId,
-    status,
-    salePrice,
-    contractDate,
-    closeDate,
-    commissionPercent,
-    commissionAmount,
-    notes,
-  } = body as {
-    propertyId?: string | null;
-    contactId?: string | null;
-    offerId?: string | null;
-    agentId?: string | null;
-    status?: string;
-    salePrice?: number | null;
-    contractDate?: string | null;
-    closeDate?: string | null;
-    commissionPercent?: number | null;
-    commissionAmount?: number | null;
-    notes?: string | null;
-  };
-
-  if (status !== undefined && !TRANSACTION_STATUSES.includes(status)) {
-    return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
+  const parsed = parseTransactionPatch(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
-  if (salePrice !== undefined && salePrice !== null && (!Number.isFinite(salePrice) || salePrice < 0)) {
-    return NextResponse.json({ error: 'salePrice must be a non-negative number' }, { status: 400 });
-  }
-  if (
-    commissionPercent !== undefined &&
-    commissionPercent !== null &&
-    (!Number.isFinite(commissionPercent) || commissionPercent < 0)
-  ) {
-    return NextResponse.json({ error: 'commissionPercent must be a non-negative number' }, { status: 400 });
-  }
-  if (
-    commissionAmount !== undefined &&
-    commissionAmount !== null &&
-    (!Number.isFinite(commissionAmount) || commissionAmount < 0)
-  ) {
-    return NextResponse.json({ error: 'commissionAmount must be a non-negative number' }, { status: 400 });
-  }
+  const patch = parsed.value;
 
   try {
     const existing = await prisma.transaction.findFirst({
       where: { id, brokerageId: session.brokerageId },
-      select: { id: true },
+      select: { id: true, propertyId: true },
     });
     if (!existing) return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
 
-    if (propertyId) {
+    if (patch.propertyId !== undefined && patch.propertyId !== null) {
       const property = await prisma.property.findFirst({
-        where: { id: propertyId, brokerageId: session.brokerageId },
+        where: { id: patch.propertyId, brokerageId: session.brokerageId },
         select: { id: true },
       });
       if (!property) return NextResponse.json({ error: 'Property not found' }, { status: 404 });
     }
-    if (offerId) {
+
+    if (patch.offerId !== undefined && patch.offerId !== null) {
       const offer = await prisma.offer.findFirst({
-        where: { id: offerId, brokerageId: session.brokerageId },
-        select: { id: true },
+        where: { id: patch.offerId, brokerageId: session.brokerageId },
+        select: { id: true, propertyId: true },
       });
       if (!offer) return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
+      const effectivePropertyId =
+        patch.propertyId !== undefined ? patch.propertyId : existing.propertyId;
+      if (effectivePropertyId && offer.propertyId !== effectivePropertyId) {
+        return NextResponse.json(
+          { error: 'Offer does not belong to the selected property' },
+          { status: 400 }
+        );
+      }
     }
-    if (contactId) {
+
+    if (patch.contactId !== undefined && patch.contactId !== null) {
       const brokerage = await prisma.brokerage.findUnique({
         where: { id: session.brokerageId },
         select: { tenantId: true },
       });
       if (!brokerage) return NextResponse.json({ error: 'Brokerage not found' }, { status: 404 });
       const contact = await prisma.contact.findFirst({
-        where: { id: contactId, tenantId: brokerage.tenantId },
+        where: { id: patch.contactId, tenantId: brokerage.tenantId },
         select: { id: true },
       });
       if (!contact) return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
     }
 
-    const data: Record<string, unknown> = {};
-    if (propertyId !== undefined) data.propertyId = propertyId;
-    if (contactId !== undefined) data.contactId = contactId;
-    if (offerId !== undefined) data.offerId = offerId;
-    if (agentId !== undefined) data.agentId = agentId;
-    if (status !== undefined) data.status = status;
-    if (salePrice !== undefined) data.salePrice = salePrice;
-    if (contractDate !== undefined) data.contractDate = contractDate ? new Date(contractDate) : null;
-    if (closeDate !== undefined) data.closeDate = closeDate ? new Date(closeDate) : null;
-    if (commissionPercent !== undefined) data.commissionPercent = commissionPercent;
-    if (commissionAmount !== undefined) data.commissionAmount = commissionAmount;
-    if (notes !== undefined) data.notes = notes;
+    if (patch.agentId !== undefined && patch.agentId !== null) {
+      const agentProfile = await prisma.agentProfile.findFirst({
+        where: { id: patch.agentId, brokerageId: session.brokerageId },
+        select: { id: true },
+      });
+      if (!agentProfile) {
+        return NextResponse.json({ error: 'Agent not found' }, { status: 404 });
+      }
+    }
 
     const transaction = await prisma.transaction.update({
       where: { id },
-      data,
+      data: patch,
       include: {
         property: { select: { id: true, address: true, city: true, state: true, listPrice: true, status: true } },
         contact: { select: { id: true, firstName: true, lastName: true, email: true } },

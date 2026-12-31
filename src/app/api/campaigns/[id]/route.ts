@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parseCampaignPatch } from '@/lib/crm/validate';
 
 // Tenant resolution lives in src/lib/auth/tenant.ts now. This file used to carry its
 // own `tenantFor()` copy of that logic which returned '' on failure — which would
@@ -71,27 +72,21 @@ export async function PATCH(
       return NextResponse.json({ error: 'Campaign not found' }, { status: 404 });
     }
 
-    let body;
+    let body: unknown;
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { name, description, status, startDate, endDate } = body;
+
+    const parsed = parseCampaignPatch(body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
 
     const campaign = await prisma.campaign.update({
       where: { id },
-      data: {
-        ...(name !== undefined && { name }),
-        ...(description !== undefined && { description }),
-        ...(status !== undefined && { status }),
-        ...(startDate !== undefined && {
-          startDate: startDate ? new Date(startDate) : null,
-        }),
-        ...(endDate !== undefined && {
-          endDate: endDate ? new Date(endDate) : null,
-        }),
-      },
+      data: parsed.value,
       include: { steps: { orderBy: { orderIndex: 'asc' } } },
     });
 
