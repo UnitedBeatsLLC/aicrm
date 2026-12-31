@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { verifyPassword } from '@/lib/auth/password';
 import { createSessionToken, setSessionCookie, SessionPayload } from '@/lib/auth/jwt';
+import { parseLoginInput } from '@/lib/auth/validate';
 import { rateLimit, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(request: NextRequest) {
@@ -19,20 +20,19 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    let __body;
+    let __body: unknown;
     try {
       __body = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { email, password } = __body;
 
-    if (!email || !password) {
-      return NextResponse.json(
-        { error: 'Email and password are required' },
-        { status: 400 }
-      );
+    const parsed = parseLoginInput(__body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
+
+    const { email, password } = parsed.data;
 
     const user = await prisma.user.findUnique({
       where: { email },

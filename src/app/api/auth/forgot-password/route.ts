@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { sendEmail } from '@/lib/mailer';
+import { buildAuthUrl, parseForgotPasswordInput } from '@/lib/auth/validate';
 import { rateLimit, getClientIp } from '@/lib/rate-limit';
 import crypto from 'crypto';
+
+const GENERIC_RESET_MESSAGE = 'If an account exists for that email, a password reset link has been sent.';
 
 export async function POST(request: NextRequest) {
   const rl = rateLimit({
@@ -19,24 +22,25 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    let __body;
+    let __body: unknown;
     try {
       __body = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-    }
-    const { email } = __body;
-
-    if (!email) {
-      return NextResponse.json({ error: 'Email is required' }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
 
+    const parsed = parseForgotPasswordInput(__body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+
+    const { email } = parsed.data;
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
       // Don't reveal whether the email exists
       return NextResponse.json({
         success: true,
-        message: 'If the email exists, a password reset link has been sent.',
+        message: GENERIC_RESET_MESSAGE,
       });
     }
 
@@ -51,18 +55,26 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    const baseUrl = process.env.APP_URL || 'http://localhost:3000';
-    const resetLink = `${baseUrl}/reset-password?token=${token}`;
+    const resetLink = buildAuthUrl(`/reset-password?token=${token}`);
 
-    await sendEmail({
+    const mailResult = await sendEmail({
       to: email,
       subject: 'Reset your AiCRM password',
       text: `Click this link to reset your password:\n${resetLink}\n\nThis link expires in 1 hour. If you did not request this, you can safely ignore this email.`,
     });
 
+    if (!mailResult.success) {
+      await prisma.verificationToken.deleteMany({ where: { token } }).catch(() => {});
+      console.error('Password reset email delivery failed via provider:', mailResult.provider);
+      return NextResponse.json(
+        { error: 'Unable to send password reset email right now. Please try again later.' },
+        { status: 502 }
+      );
+    }
+
     return NextResponse.json({
       success: true,
-      message: 'Password reset link sent.',
+      message: GENERIC_RESET_MESSAGE,
     });
   } catch (error) {
     console.error('Forgot password error:', error);

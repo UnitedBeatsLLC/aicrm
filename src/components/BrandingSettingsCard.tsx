@@ -5,7 +5,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import useSWR from 'swr';
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string) => {
+  const r = await fetch(url);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error((body as { error?: string })?.error || 'Failed to load branding settings');
+  }
+  return body;
+};
 
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 const DEFAULT_ACCENT = '#2563eb';
@@ -19,7 +26,10 @@ type Branding = {
 };
 
 export default function BrandingSettingsCard() {
-  const { data, mutate, isLoading } = useSWR('/api/settings/branding', fetcher);
+  const { data, mutate, error: loadError, isLoading } = useSWR<Branding>(
+    '/api/settings/branding',
+    fetcher
+  );
   const brand: Branding = data ?? { appName: null, logoUrl: null, primaryColor: null };
 
   const [appName, setAppName] = useState('');
@@ -40,6 +50,20 @@ export default function BrandingSettingsCard() {
     setBusy(true);
     setError(null);
     setSaved(false);
+    if (logoUrl.trim()) {
+      try {
+        const parsed = new URL(logoUrl.trim());
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          setError('Logo URL must use http or https');
+          setBusy(false);
+          return;
+        }
+      } catch {
+        setError('Logo URL must be a valid http(s) URL');
+        setBusy(false);
+        return;
+      }
+    }
     if (primaryColor && !HEX_RE.test(primaryColor.trim())) {
       setError('Primary color must be a hex color like #2563eb');
       setBusy(false);
@@ -55,8 +79,8 @@ export default function BrandingSettingsCard() {
           primaryColor: primaryColor.trim() || null,
         }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Failed to save branding');
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((json as { error?: string })?.error || 'Failed to save branding');
       setSaved(true);
       await mutate();
     } catch (e) {
@@ -76,13 +100,47 @@ export default function BrandingSettingsCard() {
         tenant — logo, display name, and accent color.
       </p>
 
+      {loadError && (
+        <div
+          role="alert"
+          style={{
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#b91c1c',
+            padding: '8px 12px',
+            borderRadius: 8,
+            fontSize: 13,
+            marginBottom: 12,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <span>{(loadError as Error).message}</span>
+          <button
+            type="button"
+            onClick={() => mutate()}
+            style={{ ...smallRetryBtn }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {error && (
-        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>
+        <div
+          role="alert"
+          style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}
+        >
           {error}
         </div>
       )}
       {saved && (
-        <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#15803d', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>
+        <div
+          role="status"
+          style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#15803d', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}
+        >
           Branding saved.
         </div>
       )}
@@ -91,9 +149,10 @@ export default function BrandingSettingsCard() {
         <fieldset style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 14, background: '#fff' }}>
           <legend style={{ fontSize: 12, fontWeight: 600, color: '#475569', padding: '0 6px' }}>Brand</legend>
 
-          <label style={{ fontSize: 12, color: '#475569', display: 'block', marginBottom: 10 }}>
+          <label htmlFor="branding-app-name" style={{ fontSize: 12, color: '#475569', display: 'block', marginBottom: 10 }}>
             App name
             <input
+              id="branding-app-name"
               value={appName}
               onChange={(e) => setAppName(e.target.value)}
               placeholder={brand.defaultAppName || 'AiCRM'}
@@ -101,38 +160,46 @@ export default function BrandingSettingsCard() {
             />
           </label>
 
-          <label style={{ fontSize: 12, color: '#475569', display: 'block', marginBottom: 10 }}>
+          <label htmlFor="branding-logo-url" style={{ fontSize: 12, color: '#475569', display: 'block', marginBottom: 10 }}>
             Logo URL
             <input
+              id="branding-logo-url"
               value={logoUrl}
               onChange={(e) => setLogoUrl(e.target.value)}
-              placeholder="https://…/logo.png"
+              placeholder="https://example.com/logo.png"
               style={inputStyle}
             />
           </label>
 
-          <label style={{ fontSize: 12, color: '#475569', display: 'block', marginBottom: 10 }}>
-            Primary color
+          <div style={{ fontSize: 12, color: '#475569', marginBottom: 10 }}>
+            <label htmlFor="branding-primary-hex">Primary color</label>
             <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
               <input
                 type="color"
+                aria-label="Pick primary brand color"
                 value={HEX_RE.test(primaryColor.trim()) ? primaryColor.trim() : DEFAULT_ACCENT}
                 onChange={(e) => setPrimaryColor(e.target.value)}
                 style={{ width: 44, height: 34, padding: 2, border: '1px solid #cbd5e1', borderRadius: 6, background: '#fff', cursor: 'pointer' }}
               />
               <input
+                id="branding-primary-hex"
                 value={primaryColor}
                 onChange={(e) => setPrimaryColor(e.target.value)}
                 placeholder="#2563eb"
                 style={{ ...inputStyle, marginTop: 0, flex: 1 }}
               />
             </div>
-          </label>
+          </div>
 
-          <button onClick={save} disabled={busy} style={primaryBtn}>
-            {busy ? 'Saving…' : 'Save branding'}
+          <button
+            type="button"
+            onClick={save}
+            disabled={busy || isLoading}
+            style={{ ...primaryBtn, opacity: busy || isLoading ? 0.6 : 1 }}
+          >
+            {busy ? 'Saving...' : 'Save branding'}
           </button>
-          {isLoading && <span style={{ fontSize: 11, color: '#94a3b8', marginLeft: 8 }}>Loading…</span>}
+          {isLoading && <span style={{ fontSize: 11, color: '#64748b', marginLeft: 8 }}>Loading...</span>}
         </fieldset>
 
         <fieldset style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 14, background: '#f8fafc' }}>
@@ -194,7 +261,7 @@ export default function BrandingSettingsCard() {
               <span style={{ fontSize: 12, color: '#64748b' }}>Shell accent preview</span>
             </div>
           </div>
-          <p style={{ fontSize: 11, color: '#94a3b8', margin: '10px 0 0' }}>
+          <p style={{ fontSize: 11, color: '#64748b', margin: '10px 0 0' }}>
             This is how the top bar and primary actions will look once saved.
           </p>
         </fieldset>
@@ -223,5 +290,16 @@ const primaryBtn: React.CSSProperties = {
   borderRadius: 6,
   fontSize: 13,
   fontWeight: 600,
+  cursor: 'pointer',
+};
+
+const smallRetryBtn: React.CSSProperties = {
+  padding: '4px 10px',
+  background: '#fff',
+  color: '#b91c1c',
+  border: '1px solid #fca5a5',
+  borderRadius: 6,
+  fontSize: 12,
+  fontWeight: 500,
   cursor: 'pointer',
 };

@@ -1,26 +1,42 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { sendEmail } from '@/lib/mailer';
+import { buildAuthUrl, parseVerifyEmailInput } from '@/lib/auth/validate';
+import { rateLimit, getClientIp } from '@/lib/rate-limit';
 import crypto from 'crypto';
 
 /**
  * Request email verification (resend flow).
- * A verification token is created and "sent" (logged in dev).
+ * A verification token is created and sent via configured mailer.
  */
 export async function POST(request: NextRequest) {
+  const rl = rateLimit({
+    limit: 5,
+    windowMs: 60 * 60 * 1000,
+    identifier: `verify:${getClientIp(request)}`,
+  });
+
+  if (!rl.success) {
+    return NextResponse.json(
+      { error: 'Too many verification requests. Try again later.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
+  }
+
   try {
-    let __body;
+    let __body: unknown;
     try {
       __body = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-    }
-    const { email } = __body;
-
-    if (!email) {
-      return NextResponse.json({ error: 'Email is required' }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
 
+    const parsed = parseVerifyEmailInput(__body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+
+    const { email } = parsed.data;
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
       // Don't reveal whether the email exists
@@ -38,14 +54,22 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    const baseUrl = process.env.APP_URL || 'http://localhost:3000';
-    const verifyLink = `${baseUrl}/api/auth/verify-email?token=${token}`;
+    const verifyLink = buildAuthUrl(`/api/auth/verify-email?token=${token}`);
 
-    await sendEmail({
+    const mailResult = await sendEmail({
       to: email,
       subject: 'Verify your AiCRM email',
       text: `Click this link to verify your email:\n${verifyLink}\n\nThis link expires in 24 hours.`,
     });
+
+    if (!mailResult.success) {
+      await prisma.verificationToken.deleteMany({ where: { token } }).catch(() => {});
+      console.error('Verification email delivery failed via provider:', mailResult.provider);
+      return NextResponse.json(
+        { error: 'Unable to send verification email right now. Please try again later.' },
+        { status: 502 }
+      );
+    }
 
     return NextResponse.json({ success: true, message: 'Verification link sent.' });
   } catch (error) {
@@ -83,7 +107,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const email = record.identifier.replace('verify:', '');
+    const email = record.identifier.slice('verify:'.length);
     const user = await prisma.user.findUnique({ where: { email } });
 
     if (!user) {

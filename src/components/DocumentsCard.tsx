@@ -6,7 +6,18 @@
 import { useCallback, useRef, useState } from 'react';
 import useSWR from 'swr';
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string) => {
+  const r = await fetch(url);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error((body as { error?: string })?.error || 'Failed to load documents');
+  }
+  return {
+    documents: Array.isArray((body as { documents?: unknown })?.documents)
+      ? (body as { documents: DocumentRow[] }).documents
+      : [],
+  };
+};
 
 const STATUS_COLOR: Record<string, string> = {
   draft: '#64748b',
@@ -43,7 +54,7 @@ type DocumentRow = {
   signedAt: string | null;
   createdAt: string;
   property: { id: string; address: string; city: string } | null;
-  contact: { id: string; firstName: string; lastName: string } | null;
+  contact: { id: string; firstName: string; lastName: string | null } | null;
   transaction: { id: string; status: string } | null;
 };
 
@@ -60,7 +71,10 @@ function fmtSize(n: number | null) {
 }
 
 export default function DocumentsCard() {
-  const { data, mutate } = useSWR('/api/documents?limit=50', fetcher);
+  const { data, mutate, error: loadError, isLoading } = useSWR<{ documents: DocumentRow[] }>(
+    '/api/documents?limit=50',
+    fetcher
+  );
   const documents: DocumentRow[] = data?.documents ?? [];
 
   const [name, setName] = useState('');
@@ -69,6 +83,8 @@ export default function DocumentsCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const createDocument = useCallback(async () => {
@@ -84,8 +100,8 @@ export default function DocumentsCard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: name.trim(), kind, notes: notes.trim() || null }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Failed to create document');
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((json as { error?: string })?.error || 'Failed to create document');
       setName('');
       setNotes('');
       await mutate();
@@ -98,15 +114,53 @@ export default function DocumentsCard() {
 
   const setStatus = useCallback(
     async (id: string, status: string) => {
-      await fetch(`/api/documents/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
-      });
-      await mutate();
+      if (updatingId) return;
+      setUpdatingId(id);
+      setError(null);
+      try {
+        const res = await fetch(`/api/documents/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error((json as { error?: string })?.error || 'Failed to update document status');
+        }
+        await mutate();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Failed to update document status');
+      } finally {
+        setUpdatingId(null);
+      }
     },
-    [mutate]
+    [mutate, updatingId]
   );
+
+  const downloadFile = useCallback(async (doc: DocumentRow) => {
+    setDownloadingId(doc.id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/documents/${doc.id}/file`);
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error((json as { error?: string })?.error || 'Failed to download file');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = doc.fileName || `${doc.name}.bin`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to download file');
+    } finally {
+      setDownloadingId(null);
+    }
+  }, []);
 
   const uploadFile = useCallback(
     async (id: string, file: File | undefined) => {
@@ -117,8 +171,8 @@ export default function DocumentsCard() {
         const fd = new FormData();
         fd.append('file', file);
         const res = await fetch(`/api/documents/${id}/upload`, { method: 'POST', body: fd });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || 'Failed to upload file');
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error((json as { error?: string })?.error || 'Failed to upload file');
         await mutate();
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Failed to upload file');
@@ -136,8 +190,35 @@ export default function DocumentsCard() {
         signature is handled by an external e-sign provider once credentials are connected.
       </p>
 
+      {loadError && (
+        <div
+          role="alert"
+          style={{
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#b91c1c',
+            padding: '8px 12px',
+            borderRadius: 8,
+            fontSize: 13,
+            marginBottom: 12,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <span>{(loadError as Error).message}</span>
+          <button type="button" onClick={() => mutate()} style={smallBtn}>
+            Retry
+          </button>
+        </div>
+      )}
+
       {error && (
-        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>
+        <div
+          role="alert"
+          style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}
+        >
           {error}
         </div>
       )}
@@ -145,13 +226,13 @@ export default function DocumentsCard() {
       <fieldset style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, marginBottom: 16 }}>
         <legend style={{ fontSize: 12, fontWeight: 600, color: '#475569', padding: '0 6px' }}>New document</legend>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
-          <label style={{ fontSize: 12, color: '#475569' }}>
+          <label htmlFor="doc-name" style={{ fontSize: 12, color: '#475569' }}>
             Name
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Purchase agreement" style={inputStyle} />
+            <input id="doc-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Purchase agreement" style={inputStyle} />
           </label>
-          <label style={{ fontSize: 12, color: '#475569' }}>
+          <label htmlFor="doc-kind" style={{ fontSize: 12, color: '#475569' }}>
             Kind
-            <select value={kind} onChange={(e) => setKind(e.target.value)} style={inputStyle}>
+            <select id="doc-kind" value={kind} onChange={(e) => setKind(e.target.value)} style={inputStyle}>
               <option value="contract">Contract</option>
               <option value="disclosure">Disclosure</option>
               <option value="addendum">Addendum</option>
@@ -159,17 +240,21 @@ export default function DocumentsCard() {
             </select>
           </label>
         </div>
-        <label style={{ fontSize: 12, color: '#475569', display: 'block', marginTop: 8 }}>
+        <label htmlFor="doc-notes" style={{ fontSize: 12, color: '#475569', display: 'block', marginTop: 8 }}>
           Notes
-          <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="optional" style={inputStyle} />
+          <input id="doc-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="optional" style={inputStyle} />
         </label>
-        <button onClick={createDocument} disabled={busy} style={primaryBtn}>
-          {busy ? 'Adding…' : 'Add document'}
+        <button type="button" onClick={createDocument} disabled={busy} style={{ ...primaryBtn, opacity: busy ? 0.6 : 1 }}>
+          {busy ? 'Adding...' : 'Add document'}
         </button>
       </fieldset>
 
-      {documents.length === 0 ? (
-        <p style={{ color: '#94a3b8', fontSize: 13 }}>No documents yet.</p>
+      {isLoading ? (
+        <p style={{ color: '#64748b', fontSize: 13 }}>Loading documents...</p>
+      ) : documents.length === 0 ? (
+        <p style={{ color: '#64748b', fontSize: 13 }}>
+          No documents yet. Add your first contract or disclosure above.
+        </p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {documents.map((d) => (
@@ -190,43 +275,64 @@ export default function DocumentsCard() {
                     <span>Signed {fmtDate(d.signedAt)}</span>
                     <span>Created {fmtDate(d.createdAt)}</span>
                     {d.fileName && (
-                      <a href={`/api/documents/${d.id}/file`} style={{ color: '#2563eb', textDecoration: 'none' }}>
-                        {d.fileName} ({fmtSize(d.fileSize)})
-                      </a>
+                      <button
+                        type="button"
+                        onClick={() => downloadFile(d)}
+                        disabled={downloadingId === d.id}
+                        title={`Download ${d.fileName}`}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          color: '#2563eb',
+                          textDecoration: 'underline',
+                          cursor: downloadingId === d.id ? 'wait' : 'pointer',
+                          fontSize: 12,
+                        }}
+                      >
+                        {downloadingId === d.id ? 'Downloading...' : `${d.fileName}${d.fileSize ? ` (${fmtSize(d.fileSize)})` : ''}`}
+                      </button>
                     )}
                   </div>
                   {(d.property || d.contact || d.transaction) && (
                     <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
                       {d.property && <span>{d.property.address} </span>}
-                      {d.contact && <span>{d.contact.firstName} {d.contact.lastName}</span>}
+                      {d.contact && (
+                        <span>
+                          {d.contact.firstName}
+                          {d.contact.lastName ? ` ${d.contact.lastName}` : ''}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                   {d.status !== 'sent' && d.status !== 'signed' && (
-                    <button onClick={() => setStatus(d.id, 'sent')} style={smallBtn}>Mark Sent</button>
+                    <button type="button" disabled={updatingId === d.id} onClick={() => setStatus(d.id, 'sent')} style={smallBtn}>Mark Sent</button>
                   )}
                   {d.status === 'sent' && (
                     <>
-                      <button onClick={() => setStatus(d.id, 'signed')} style={smallBtn}>Mark Signed</button>
-                      <button onClick={() => setStatus(d.id, 'declined')} style={smallBtn}>Declined</button>
+                      <button type="button" disabled={updatingId === d.id} onClick={() => setStatus(d.id, 'signed')} style={smallBtn}>Mark Signed</button>
+                      <button type="button" disabled={updatingId === d.id} onClick={() => setStatus(d.id, 'declined')} style={smallBtn}>Declined</button>
                     </>
                   )}
                   {d.status !== 'draft' && d.status !== 'signed' && (
-                    <button onClick={() => setStatus(d.id, 'draft')} style={smallBtn}>Reset</button>
+                    <button type="button" disabled={updatingId === d.id} onClick={() => setStatus(d.id, 'draft')} style={smallBtn}>Reset</button>
                   )}
                   <button
+                    type="button"
                     onClick={() => fileInputs.current[d.id]?.click()}
                     disabled={uploadingId === d.id}
                     style={smallBtn}
                   >
-                    {uploadingId === d.id ? 'Uploading…' : d.fileName ? 'Replace file' : 'Upload'}
+                    {uploadingId === d.id ? 'Uploading...' : d.fileName ? 'Replace file' : 'Upload'}
                   </button>
                   <input
                     ref={(el) => {
                       fileInputs.current[d.id] = el;
                     }}
                     type="file"
+                    aria-label={`Upload file for ${d.name}`}
                     style={{ display: 'none' }}
                     onChange={(e) => {
                       uploadFile(d.id, e.target.files?.[0]);

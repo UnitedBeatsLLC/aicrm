@@ -1,29 +1,50 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { Mail, Send } from 'lucide-react';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
+    setError('');
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !EMAIL_RE.test(trimmedEmail)) {
+      setError('Please enter a valid email address');
+      setLoading(false);
+      return;
+    }
 
     try {
       const res = await fetch('/api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email: trimmedEmail }),
       });
 
-      const data = await res.json();
-      setMessage(data.message || 'Password reset link sent.');
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        setError((data as { error?: string })?.error || 'Failed to send reset link');
+        return;
+      }
+
+      setMessage(
+        (data as { message?: string })?.message ||
+          'If an account exists for that email, a password reset link has been sent.'
+      );
     } catch {
-      setMessage('An unexpected error occurred');
+      setError('An unexpected error occurred');
     } finally {
       setLoading(false);
     }
@@ -46,21 +67,36 @@ export default function ForgotPasswordPage() {
           onSubmit={handleSubmit}
           className="bg-surface rounded-xl shadow-sm border border-gray-200 p-6 space-y-4"
         >
+          {error && (
+            <div
+              role="alert"
+              className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm"
+            >
+              {error}
+            </div>
+          )}
+
           {message && (
-            <div className="bg-blue-50 border border-blue-200 text-blue-700 px-4 py-3 rounded-lg text-sm">
+            <div
+              role="status"
+              className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm"
+            >
               {message}
             </div>
           )}
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="forgot-email" className="block text-sm font-medium text-gray-700 mb-1">
               Email
             </label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input
+                id="forgot-email"
+                name="email"
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
@@ -79,9 +115,9 @@ export default function ForgotPasswordPage() {
           </button>
 
           <p className="text-center text-sm text-gray-600">
-            <a href="/login" className="text-blue-600 hover:underline font-medium">
+            <Link href="/login" className="text-blue-600 hover:underline font-medium">
               Back to login
-            </a>
+            </Link>
           </p>
         </form>
       </div>

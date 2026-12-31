@@ -14,10 +14,14 @@ export async function PATCH(
   const session = auth.session;
   const { id } = await params;
 
-  let body;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
