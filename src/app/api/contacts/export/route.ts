@@ -1,42 +1,60 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parseLeadStatus } from '@/lib/contacts/query';
+import { escapeCsvCell } from '@/lib/crm/validate';
 
-function escapeCSV(value: string | null | undefined): string {
-  if (value === null || value === undefined) return '';
-  const str = String(value);
-  // Escape quotes and wrap in quotes if contains comma, quote, or newline
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
-
-export async function GET() {
+export async function GET(request: NextRequest) {
   const auth = await requirePermission('contacts', 'read');
   if (auth instanceof NextResponse) return auth;
-  const session = auth.session;
+
+  const tenantId = await sessionTenantId();
+  if (!tenantId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const search = searchParams.get('search')?.trim() || '';
+  const statusRaw = searchParams.get('status');
+
+  let statusFilter: string | null = null;
+  if (statusRaw !== null && statusRaw.trim() !== '') {
+    const parsedStatus = parseLeadStatus(statusRaw);
+    if (!parsedStatus) {
+      return NextResponse.json({ error: 'Invalid lead status filter' }, { status: 400 });
+    }
+    statusFilter = parsedStatus;
+  }
 
   try {
-    // Tenant scoping resolves session -> brokerage -> tenant. (The export
-    // previously filtered `tenantId: session.brokerageId` — a cross-field mixup
-    // that silently exported nothing, and read a pre-split contact shape.)
-    // Tenant comes from the shared resolver (session -> brokerage -> tenant) and
-    // fails CLOSED. The old inline lookup fell back to '' on failure, which either
-    // matched orphaned rows or silently created them. See src/lib/auth/tenant.ts.
-    const tenantId = await sessionTenantId();
-    if (!tenantId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const where: import('@prisma/client').Prisma.ContactWhereInput = {
+      tenantId,
+      ...(search
+        ? {
+            OR: [
+              { firstName: { contains: search } },
+              { lastName: { contains: search } },
+              { email: { contains: search } },
+              { phone: { contains: search } },
+            ],
+          }
+        : {}),
+      ...(statusFilter
+        ? {
+            leads: {
+              some: { status: statusFilter },
+            },
+          }
+        : {}),
+    };
+
     const contacts = await prisma.contact.findMany({
-      where: { tenantId: tenantId },
+      where,
       include: { leads: true, tags: { include: { tag: true } } },
       orderBy: { createdAt: 'desc' },
     });
 
-    // Columns track the CURRENT schema (Contact lost address/notes fields when
-    // Lead and ContactTag split out; lead facts live on leads[] now).
     const headers = [
       'First Name',
       'Last Name',
@@ -55,17 +73,17 @@ export async function GET() {
     const rows = contacts.map((c) => {
       const lead = c.leads?.[0];
       return [
-        escapeCSV(c.firstName),
-        escapeCSV(c.lastName),
-        escapeCSV(c.email),
-        escapeCSV(c.phone),
-        escapeCSV(c.stage),
-        escapeCSV(c.source),
-        escapeCSV((c.tags || []).map((t) => t.tag?.name ?? '').filter(Boolean).join('|')),
-        escapeCSV(lead?.status),
-        escapeCSV(lead?.propertyType),
-        lead?.budgetMin?.toString() || '',
-        lead?.budgetMax?.toString() || '',
+        escapeCsvCell(c.firstName),
+        escapeCsvCell(c.lastName),
+        escapeCsvCell(c.email),
+        escapeCsvCell(c.phone),
+        escapeCsvCell(c.stage),
+        escapeCsvCell(c.source),
+        escapeCsvCell((c.tags || []).map((t) => t.tag?.name ?? '').filter(Boolean).join('|')),
+        escapeCsvCell(lead?.status),
+        escapeCsvCell(lead?.propertyType),
+        lead?.budgetMin != null ? String(lead.budgetMin) : '',
+        lead?.budgetMax != null ? String(lead.budgetMax) : '',
         c.createdAt.toISOString(),
       ];
     });
@@ -74,7 +92,7 @@ export async function GET() {
 
     return new NextResponse(csv, {
       headers: {
-        'Content-Type': 'text/csv',
+        'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': `attachment; filename="aicrm-contacts-export-${new Date().toISOString().split('T')[0]}.csv"`,
       },
     });

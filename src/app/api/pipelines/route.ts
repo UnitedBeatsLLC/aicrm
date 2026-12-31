@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parsePipelineCreate } from '@/lib/crm/validate';
 
 export async function GET() {
   const auth = await requirePermission('pipeline', 'read');
 
   if (auth instanceof NextResponse) return auth;
 
-  const session = auth.session; // narrowed: brokerageId is a non-empty string
+  const session = auth.session;
 
   try {
     const pipelines = await prisma.pipeline.findMany({
@@ -33,37 +34,49 @@ export async function POST(request: NextRequest) {
 
   if (auth instanceof NextResponse) return auth;
 
-  const session = auth.session; // narrowed: brokerageId is a non-empty string
+  const session = auth.session;
 
   try {
-    let body;
+    let body: unknown;
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { name, stages } = body;
 
-    if (!name) {
+    const parsed = parsePipelineCreate(body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+
+    const { name, stages } = parsed.value;
+
+    const existing = await prisma.pipeline.findFirst({
+      where: { brokerageId: session.brokerageId, name },
+      select: { id: true },
+    });
+    if (existing) {
       return NextResponse.json(
-        { error: 'Pipeline name is required' },
-        { status: 400 }
+        { error: 'A pipeline with this name already exists' },
+        { status: 409 }
       );
     }
+
+    const existingCount = await prisma.pipeline.count({
+      where: { brokerageId: session.brokerageId },
+    });
 
     const pipeline = await prisma.pipeline.create({
       data: {
         name,
         brokerageId: session.brokerageId,
-        isDefault: false,
+        isDefault: existingCount === 0,
         stages: {
-          create: (stages || []).map(
-            (s: { name: string; color?: string }, i: number) => ({
-              name: s.name,
-              color: s.color || '#6b7280',
-              order: i,
-            })
-          ),
+          create: stages.map((s, i) => ({
+            name: s.name,
+            color: s.color,
+            order: i,
+          })),
         },
       },
       include: { stages: { orderBy: { order: 'asc' } } },

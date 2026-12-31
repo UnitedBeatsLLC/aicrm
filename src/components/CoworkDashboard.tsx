@@ -998,7 +998,7 @@ export default function CoworkDashboard({ onNavigate }: CoworkDashboardProps) {
               </div>
               {pipelineStages.length === 0 ? (
                 <p className="text-sm text-gray-500">
-                  No default pipeline configured yet. Create pipeline stages in the Pipeline tab.
+                  No pipeline configured yet. Create a pipeline in the Pipeline tab.
                 </p>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">

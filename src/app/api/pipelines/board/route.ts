@@ -1,28 +1,59 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { sessionTenantId } from '@/lib/auth/tenant';
 
 /**
  * Returns leads organized by pipeline stage for the kanban board.
+ *
+ * Supports optional `?pipelineId=` selection (strictly brokerage-scoped).
+ * When omitted, prefers the brokerage's default pipeline and falls back to
+ * the oldest pipeline in the brokerage so non-default pipelines created via
+ * /api/pipelines or setup templates still render on the board.
  */
-export async function GET() {
-  // requireBrokerageSession (not getSession): these handlers filter on brokerageId,
-  // which is optional on the raw session. Prisma DROPS an undefined filter, so a
-  // missing value would silently widen the query to every tenant — a cross-tenant
-  // read that looks like a working feature. The guard's narrowed type prevents it.
+export async function GET(request: NextRequest) {
   const auth = await requirePermission('pipeline', 'read');
   if (auth instanceof NextResponse) return auth;
-  // session is now a BrokerageSession: brokerageId is a non-optional string here.
   const { session } = auth;
 
+  const tenantId = await sessionTenantId();
+  if (!tenantId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const requestedPipelineId = searchParams.get('pipelineId')?.trim() || null;
+
   try {
+    const brokeragePipelines = await prisma.pipeline.findMany({
+      where: { brokerageId: session.brokerageId },
+      select: { id: true, name: true, isDefault: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+    });
+
+    let targetPipelineId: string | null = null;
+    if (requestedPipelineId) {
+      const match = brokeragePipelines.find((p) => p.id === requestedPipelineId);
+      if (!match) {
+        return NextResponse.json({ error: 'Pipeline not found' }, { status: 404 });
+      }
+      targetPipelineId = match.id;
+    } else if (brokeragePipelines.length > 0) {
+      targetPipelineId = brokeragePipelines[0].id;
+    }
+
+    if (!targetPipelineId) {
+      return NextResponse.json({ stages: [], pipeline: null, pipelines: [] });
+    }
+
     const pipeline = await prisma.pipeline.findFirst({
-      where: { brokerageId: session.brokerageId, isDefault: true },
+      where: { id: targetPipelineId, brokerageId: session.brokerageId },
       include: {
         stages: {
           orderBy: { order: 'asc' },
           include: {
             leads: {
+              where: { contact: { tenantId } },
               include: {
                 contact: {
                   select: {
@@ -42,11 +73,12 @@ export async function GET() {
     });
 
     if (!pipeline) {
-      return NextResponse.json({ stages: [], pipeline: null });
+      return NextResponse.json({ stages: [], pipeline: null, pipelines: brokeragePipelines });
     }
 
     return NextResponse.json({
       pipeline: { id: pipeline.id, name: pipeline.name },
+      pipelines: brokeragePipelines,
       stages: pipeline.stages.map((stage) => ({
         id: stage.id,
         name: stage.name,

@@ -130,7 +130,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     question: 'How does the pipeline / kanban work?',
     keywords: ['pipeline', 'kanban', 'stage', 'drag', 'lead stage', 'board'],
     answer:
-      'The Pipeline tab shows your leads as a drag-and-drop kanban board. Drag a lead card between stages to update it instantly; budgets and timelines are shown on each card.',
+      'The Pipeline tab shows your leads as a kanban board. Drag a lead card between stages or use its stage menu to update it instantly; budgets and timelines are shown on each card.',
     targetTab: 'pipeline',
     targetLabel: 'Open Pipeline Board',
   },

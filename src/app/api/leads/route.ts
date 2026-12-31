@@ -1,30 +1,70 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parseLeadStatusStrict } from '@/lib/crm/validate';
 
 /**
- * GET /api/leads — tenant-scoped lead list (id + contact summary).
+ * GET /api/leads - tenant-scoped lead list (id + contact + stage summary).
  *
- * Exists so campaign enrollment can offer a real picker instead of asking the
- * operator to paste a UUID. Scoped through session -> brokerage -> tenant, same
- * chain as /api/contacts. Lead has no tenantId column — it hangs off Contact.
+ * Exists so campaign enrollment and lead pickers can offer real records
+ * instead of asking the operator to paste a UUID. Scoped through
+ * session -> brokerage -> tenant, same chain as /api/contacts.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   const auth = await requirePermission('leads', 'read');
   if (auth instanceof NextResponse) return auth;
-  const session = auth.session;
 
   const tenantId = await sessionTenantId();
   if (!tenantId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const { searchParams } = new URL(request.url);
+  const statusParam = searchParams.get('status');
+  const searchParam = searchParams.get('search')?.trim() || '';
+  const limitParam = searchParams.get('limit');
+
+  let limit = 200;
+  if (limitParam !== null && limitParam.trim() !== '') {
+    const parsedLimit = Number.parseInt(limitParam.trim(), 10);
+    if (!Number.isFinite(parsedLimit) || parsedLimit < 1) {
+      return NextResponse.json({ error: 'limit must be a positive integer' }, { status: 400 });
+    }
+    limit = Math.min(parsedLimit, 500);
+  }
+
+  let statusFilter: string | undefined;
+  if (statusParam !== null && statusParam.trim() !== '') {
+    const parsedStatus = parseLeadStatusStrict(statusParam);
+    if (!parsedStatus.ok) {
+      return NextResponse.json({ error: parsedStatus.error }, { status: 400 });
+    }
+    statusFilter = parsedStatus.value;
+  }
+
   try {
+    const where: import('@prisma/client').Prisma.LeadWhereInput = {
+      contact: {
+        tenantId,
+        ...(searchParam
+          ? {
+              OR: [
+                { firstName: { contains: searchParam } },
+                { lastName: { contains: searchParam } },
+                { email: { contains: searchParam } },
+                { phone: { contains: searchParam } },
+              ],
+            }
+          : {}),
+      },
+      ...(statusFilter ? { status: statusFilter } : {}),
+    };
+
     const leads = await prisma.lead.findMany({
-      where: { contact: { tenantId } },
+      where,
       orderBy: { createdAt: 'desc' },
-      take: 200,
+      take: limit,
       include: {
         contact: {
           select: {
@@ -33,6 +73,19 @@ export async function GET() {
             lastName: true,
             email: true,
             phone: true,
+          },
+        },
+        stage: {
+          select: {
+            id: true,
+            name: true,
+            color: true,
+          },
+        },
+        pipeline: {
+          select: {
+            id: true,
+            name: true,
           },
         },
       },
@@ -44,6 +97,8 @@ export async function GET() {
         status: l.status,
         score: l.score,
         contact: l.contact,
+        stage: l.stage,
+        pipeline: l.pipeline,
         label: `${l.contact.firstName} ${l.contact.lastName ?? ''}`.trim() || l.contact.email || l.id,
       })),
     });

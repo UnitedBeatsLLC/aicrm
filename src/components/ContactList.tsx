@@ -7,6 +7,7 @@ import {
   Search, Plus, Download, Upload, ChevronLeft, ChevronRight,
   Phone, Mail, Pencil, Trash2, X, AlertCircle,
 } from 'lucide-react';
+import { can } from '@/lib/auth/permissions';
 
 interface ContactLead {
   id: string;
@@ -134,6 +135,17 @@ export default function ContactList() {
     `/api/contacts?${params}`,
     fetcher
   );
+  const { data: me } = useSWR<{ role?: string }>(
+    '/api/auth/me',
+    async (url: string) => {
+      const res = await fetch(url);
+      if (!res.ok) return {};
+      return (await res.json().catch(() => ({}))) as { role?: string };
+    },
+    { revalidateOnFocus: false, shouldRetryOnError: false }
+  );
+
+  const canDeleteContact = me?.role ? can(me.role, 'contacts', 'delete') : true;
 
   const loadError = error instanceof Error ? error.message : error ? 'Failed to load contacts' : null;
   const contacts = data?.contacts ?? [];
@@ -190,7 +202,13 @@ export default function ContactList() {
     setExporting(true);
     setActionError(null);
     try {
-      const res = await fetch('/api/contacts/export');
+      const exportParams = new URLSearchParams();
+      if (search) exportParams.set('search', search);
+      if (statusFilter) exportParams.set('status', statusFilter);
+      const exportUrl = exportParams.toString()
+        ? `/api/contacts/export?${exportParams}`
+        : '/api/contacts/export';
+      const res = await fetch(exportUrl);
       if (!res.ok) {
         setActionError(await readError(res, `Failed to export contacts (${res.status})`));
         return;
@@ -827,9 +845,14 @@ export default function ContactList() {
                           <button
                             type="button"
                             onClick={() => handleDelete(contact)}
-                            title={`Delete ${displayName}`}
+                            disabled={!canDeleteContact}
+                            title={
+                              !canDeleteContact
+                                ? 'Deleting contacts requires an admin role'
+                                : `Delete ${displayName}`
+                            }
                             aria-label={`Delete ${displayName}`}
-                            className="p-1 text-gray-400 hover:text-red-600"
+                            className="p-1 text-gray-400 hover:text-red-600 disabled:opacity-40 disabled:hover:text-gray-400"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
