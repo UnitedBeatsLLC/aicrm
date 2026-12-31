@@ -1,6 +1,41 @@
 
 ---
 
+# HANDOFF — 2026-12-31 (Builder Loop Cycles 1–6) — v0.14.78 (`13dee36`)
+
+Supersedes older session notes below. Read this first on resume.
+
+## Current verified state (2026-12-31T17:19Z)
+
+- **Repo:** `C:\Users\hyper\workspace\coreconsole` (package `aicrm`; `workspace/aicrm/` untouched).
+- **Git:** `main` at `13dee36` (`main...origin/main` = `0 0`, remote `git@github.com:UnitedBeatsLLC/aicrm.git`), version `v0.14.78` (`VERSION.md`, `package.json`, `CHANGELOG.md` agree).
+- **Runtime:** Local standalone health `http://127.0.0.1:3010/aicrm/api/health` -> `200` (`database: ok`, `schema: ok`). `.next/standalone` predates recent commits (`dc7c800`..`13dee36`); do NOT run blind `next build --turbopack` without first stopping the standalone process tree holding `.next/`.
+- **Automated verification (2026-12-31T17:16Z):** `tsc --noEmit` PASS (`0` errors), `eslint src` PASS (`0` errors, `0` warnings across all of `src/`), `vitest run` PASS (`29/29` files, `303/303` tests), static UI audits `RAW_ALERTS=0`, `PLACEHOLDER_LEAKS=0`, `DEAD_BUTTONS=0`, `MISSING_ICON_LABELS_ALL=0`, `git diff --check` clean.
+- **Live browser / Edge CDP `:9222`:** **UNVERIFIED** (`msedge.exe` PID `126072` running without listening socket on `:9222`; direct probe to `127.0.0.1:9222` returns `WinError 10061` / Connection Refused. User browser untouched).
+
+## Shipped across Builder Loop Cycles 1–6 (all pushed & logged in `report.md` + HyperNexus `[fleet-state]`)
+
+- **Cycle 1 (`6b6f3fc`, `d1c3913`, `e5d08fd`):** Adopted canonical v3 `prompt-cycle.txt`; Zero-Ambiguity Affordances craft pass across 21 files + `DEPLOY.md`/`README.md`.
+- **Cycle 2 (`b40bc43`, `3cd0bec`):** Wired `SegmentsPage.tsx` to `/api/segments` + `/api/contacts`, `CoworkDashboard.tsx` live API wiring, `/api/segments` `!session.agentId` guard, `ApprovalQueue.tsx` hardening.
+- **Cycle 3 (`2872726`, `0ca7136`):** Replaced all 14 raw `alert()` calls across 6 files with inline `role="alert"` banners; hardened `/api/tasks` & `/api/tasks/[id]` `!session.agentId` guards.
+- **Cycle 4 (`88e237c`, `d5ef627`):** Truthful `HelpCenter.tsx` interactive walkthroughs + `OPEN_HELP_EVENT` wiring; `src/lib/contacts/query.ts` + opt-in paginated/filtered `GET /api/contacts` + `isLead` creation + tenant-scoped `/api/contacts/[id]`; reconciled `ContactList.tsx` & `/contacts/[id]/page.tsx`.
+- **Cycle 5 (`18cc97d`, `758e0ee`):** Shared `src/lib/crm/validate.ts` + 11 tests; cross-tenant IDOR/validation hardening on `/api/leads`, `/api/leads/[id]`, `/api/pipelines`, `/api/pipelines/board`, `/api/tasks`, `/api/tasks/[id]`, `/api/contacts/import`, `/api/contacts/export`; rewrote `PipelineBoard.tsx` (inline default-pipeline creation + accessible stage menu) and `TaskManager.tsx` (role-aware delete + inline errors); synced `ContactList.tsx` filtered export & role-aware delete.
+- **Cycle 6 (`7b6579c`, `13dee36`):** Added `parseContactCreate`/`parseContactPatch` in `src/lib/contacts/query.ts` (+5 tests); wired strict validation + `AND`-composed `Contact.stage`/`Lead.stage.name` filtering in `/api/contacts` & `/api/contacts/[id]`; hardened `ContactManager.tsx` (live SWR + `isLead: true` Quick Add Lead + composed filters + tab jumps) and `src/app/contacts/page.tsx` (null-safe `lastName`, real `Tags`/stage display replacing dead `city`/`state`, inline errors, keyboard-accessible rows); polished `/contacts/[id]/page.tsx`; cleared all 10 remaining ESLint warnings across `src/`.
+
+## Non-obvious discoveries (Cycles 4–6)
+
+- `session.agentId` stores `Agent.id` (not `User.id`), linked to `Brokerage.id`; `GET /api/auth/me` is callable by any authenticated brokerage session and is the standard client role check via `can()`.
+- `register/route.ts` and `setup-templates/[id]/apply/route.ts` create `Pipeline` rows with `isDefault: false`; pipeline/import queries must fall back to the oldest brokerage pipeline rather than filtering only `isDefault: true`.
+- `DashboardShell.tsx` only mounts lazy panels after `visited.has(tab.id)`; tab jumps from Help Center or ContactManager must use the `onNavigate` prop rather than one-shot window events on unvisited tabs.
+- `Contact` schema has nullable `lastName` and NO `city`/`state`/`notes`/`isLead` columns (`isLead` derives from `leads[0]`, `notes` persist as `Activity` rows).
+
+## Remaining blockers & next queued work
+
+- **Blocked on Robert:** live Resend/Twilio API keys (wiring + vault UI shipped; sends stay in mock mode); prototype SPA in `public/` disposition; M4 reputation/reviews credentials; Edge CDP `:9222` port binding for live browser/Muse.ai sweeps.
+- **Next queued (Cycle 7+):** Secondary UI/hardening audit on any remaining untouched panels/auth forms and deeper API/unit test coverage without scope creep.
+
+---
+
 # HANDOFF — 2026-12-10 (Session 10) — v0.14.46 → v0.14.47 — campaign execution logs + the prisma-is-copied root bug
 
 Supersedes Session 9 below. Read this first.
