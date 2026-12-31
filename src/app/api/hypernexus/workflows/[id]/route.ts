@@ -9,7 +9,6 @@ export async function PATCH(
 ) {
   const auth = await requirePermission('workflows', 'manage');
   if (auth instanceof NextResponse) return auth;
-  const session = auth.session;
 
   const { id } = await params;
 
@@ -105,7 +104,6 @@ export async function DELETE(
 ) {
   const auth = await requirePermission('workflows', 'manage');
   if (auth instanceof NextResponse) return auth;
-  const session = auth.session;
 
   const { id } = await params;
 

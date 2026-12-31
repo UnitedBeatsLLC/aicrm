@@ -9,7 +9,12 @@ import { getSession } from '@/lib/auth/jwt';
 // cross-tenant read this helper exists to prevent.
 import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
-import { buildPaginationMeta, parseContactsQuery } from '@/lib/contacts/query';
+import {
+    buildPaginationMeta,
+    LEAD_STATUSES,
+    parseContactCreate,
+    parseContactsQuery,
+} from '@/lib/contacts/query';
 
 // Tenant scoping comes from the authenticated session (resolved through the
 // session's brokerage -> tenant, same chain the HyperNexus engine uses). This
@@ -27,59 +32,39 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
         const url = new URL(request.url);
+        const rawStatus = url.searchParams.get('status')?.trim() || '';
         const parsed = parseContactsQuery(url.searchParams);
         const { stage: stageFilter, tag: tagFilter, owner: ownerFilter, priority: priorityFilter, search: searchFilter, status: statusFilter } = parsed;
 
-        // Smart Filter Segment Logic
-        const queryOptions: import("@prisma/client").Prisma.ContactFindManyArgs = {
-            where: {
-                tenantId // Strict data isolation: the session's tenant only
-            },
-            include: {
-                tags: {
-                    include: {
-                        tag: true
-                    }
-                },
-                mlsData: true,
-                // C10: Lead Score + trend on the contacts list. Schema relation is
-                // `leads Lead[]` (0..1 in practice — Lead.contactId is @unique).
-                // computeLeadScore only runs when a Lead row exists.
-                // Include stage so list views (ContactList) can render real stage pills.
-                leads: {
-                    include: {
-                        stage: true
-                    }
-                },
-                agent: {
-                    select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true,
-                        email: true
-                    }
-                }
-            },
-            orderBy: {
-                [parsed.sort]: parsed.order
-            }
-        };
+        if (rawStatus && !statusFilter) {
+            return NextResponse.json(
+                { error: `Invalid status '${rawStatus}'. Expected one of: ${LEAD_STATUSES.join(', ')}` },
+                { status: 400 }
+            );
+        }
+
+        // Smart Filter Segment Logic — composed in AND so stage+search+tag never clobber each other.
+        const andClauses: import('@prisma/client').Prisma.ContactWhereInput[] = [{ tenantId }];
 
         if (stageFilter) {
-            queryOptions.where = { ...queryOptions.where, stage: stageFilter };
+            andClauses.push({
+                OR: [
+                    { stage: stageFilter },
+                    { leads: { some: { stage: { name: stageFilter } } } },
+                ],
+            });
         }
 
         if (tagFilter) {
-            queryOptions.where = {
-                ...queryOptions.where,
+            andClauses.push({
                 tags: {
                     some: {
                         tag: {
-                            name: tagFilter
-                        }
-                    }
-                }
-            };
+                            name: tagFilter,
+                        },
+                    },
+                },
+            });
         }
 
         // C1: ownership slice. `mine` resolves to the SESSION's agentId — a
@@ -93,17 +78,16 @@ export async function GET(request: NextRequest) {
                         { status: 400 }
                     );
                 }
-                queryOptions.where = { ...queryOptions.where, agentId: session.agentId };
+                andClauses.push({ agentId: session.agentId });
             } else {
-                queryOptions.where = { ...queryOptions.where, agentId: null };
+                andClauses.push({ agentId: null });
             }
         }
 
         // C1: Priority = real Lead columns (status hot OR timeline immediate), optionally
         // intersected with explicit Lead.status filter (new | active | hot | cold | closed_won | closed_lost).
         if (priorityFilter && statusFilter) {
-            queryOptions.where = {
-                ...queryOptions.where,
+            andClauses.push({
                 leads: {
                     some: {
                         AND: [
@@ -112,25 +96,23 @@ export async function GET(request: NextRequest) {
                         ],
                     },
                 },
-            };
+            });
         } else if (priorityFilter) {
-            queryOptions.where = {
-                ...queryOptions.where,
+            andClauses.push({
                 leads: {
                     some: {
-                        OR: [{ status: 'hot' }, { timeline: 'immediate' }]
-                    }
-                }
-            };
+                        OR: [{ status: 'hot' }, { timeline: 'immediate' }],
+                    },
+                },
+            });
         } else if (statusFilter) {
-            queryOptions.where = {
-                ...queryOptions.where,
+            andClauses.push({
                 leads: {
                     some: {
                         status: statusFilter,
                     },
                 },
-            };
+            });
         }
 
         // C1: free-text substring over the columns Contact actually has.
@@ -139,16 +121,49 @@ export async function GET(request: NextRequest) {
         // invent a where-clause field the schema does not record.
         if (searchFilter && searchFilter !== '') {
             const s = searchFilter;
-            queryOptions.where = {
-                ...queryOptions.where,
+            andClauses.push({
                 OR: [
                     { firstName: { contains: s } },
                     { lastName: { contains: s } },
                     { email: { contains: s } },
-                    { phone: { contains: s } }
-                ]
-            };
+                    { phone: { contains: s } },
+                ],
+            });
         }
+
+        const queryOptions: import("@prisma/client").Prisma.ContactFindManyArgs = {
+            where: {
+                AND: andClauses,
+            },
+            include: {
+                tags: {
+                    include: {
+                        tag: true,
+                    },
+                },
+                mlsData: true,
+                // C10: Lead Score + trend on the contacts list. Schema relation is
+                // `leads Lead[]` (0..1 in practice — Lead.contactId is @unique).
+                // computeLeadScore only runs when a Lead row exists.
+                // Include stage so list views (ContactList) can render real stage pills.
+                leads: {
+                    include: {
+                        stage: true,
+                    },
+                },
+                agent: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        email: true,
+                    },
+                },
+            },
+            orderBy: {
+                [parsed.sort]: parsed.order,
+            },
+        };
 
         // Pagination is opt-in: callers passing `page` or `limit` receive bounded rows
         // plus `pagination` metadata; callers omitting both (SegmentsPage, /contacts,
@@ -220,17 +235,17 @@ export async function POST(request: NextRequest) {
         const auth = await requirePermission('contacts', 'create');
         if (auth instanceof NextResponse) return auth;
         const { session } = auth;
-        let body;
+        let rawBody: unknown;
         try {
-            body = await request.json();
+            rawBody = await request.json();
         } catch {
-            return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+            return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
         }
-        const { firstName, lastName, email, phone, source, initialTags, isLead } = body;
-
-        if (typeof firstName !== 'string' || !firstName.trim()) {
-            return NextResponse.json({ error: 'First name is required' }, { status: 400 });
+        const parsedCreate = parseContactCreate(rawBody);
+        if (!parsedCreate.ok) {
+            return NextResponse.json({ error: parsedCreate.error }, { status: 400 });
         }
+        const { firstName, lastName, email, phone, source, role, stage, initialTags, isLead } = parsedCreate.value;
 
         // Tenant comes from the authenticated session (see sessionTenantId).
         // The old code upserted a hardcoded mock tenant here — every caller
@@ -243,27 +258,25 @@ export async function POST(request: NextRequest) {
         // Prepare the tag connections if any exist
         let tagConnections = {};
 
-        if (initialTags && Array.isArray(initialTags) && initialTags.length > 0) {
+        if (initialTags.length > 0) {
             tagConnections = {
-                create: initialTags
-                    .filter((tagName: unknown): tagName is string => typeof tagName === 'string' && tagName.trim() !== '')
-                    .map((tagName: string) => ({
-                        tag: {
-                            connectOrCreate: {
-                                where: {
-                                    tenantId_name: {
-                                        tenantId,
-                                        name: tagName.trim()
-                                    }
-                                },
-                                create: {
+                create: initialTags.map((tagName) => ({
+                    tag: {
+                        connectOrCreate: {
+                            where: {
+                                tenantId_name: {
                                     tenantId,
-                                    name: tagName.trim(),
-                                    color: '#3B82F6' // Default blue
-                                }
-                            }
-                        }
-                    }))
+                                    name: tagName,
+                                },
+                            },
+                            create: {
+                                tenantId,
+                                name: tagName,
+                                color: '#3B82F6', // Default blue
+                            },
+                        },
+                    },
+                })),
             };
         }
 
@@ -286,11 +299,13 @@ export async function POST(request: NextRequest) {
             data: {
                 tenantId, // the session's tenant — strict isolation
                 agentId: session.agentId ?? null,
-                firstName: firstName.trim(),
-                lastName: typeof lastName === 'string' && lastName.trim() ? lastName.trim() : null,
-                email: typeof email === 'string' && email.trim() ? email.trim() : null,
-                phone: typeof phone === 'string' && phone.trim() ? phone.trim() : null,
-                source: typeof source === 'string' && source.trim() ? source.trim() : null,
+                firstName,
+                lastName,
+                email,
+                phone,
+                source,
+                ...(role ? { role } : {}),
+                ...(stage ? { stage } : {}),
                 tags: tagConnections,
                 ...(createAsLead && {
                     leads: {

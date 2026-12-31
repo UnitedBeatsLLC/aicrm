@@ -7,7 +7,6 @@ import {
   REPORT_DIMENSIONS,
   REPORT_METRICS,
   type ReportFact,
-  type ReportDimension,
 } from './custom-report';
 
 const d = (iso: string) => new Date(iso);

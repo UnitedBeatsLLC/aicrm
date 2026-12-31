@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import useSWR from 'swr';
 import {
@@ -89,6 +90,7 @@ export default function ContactDetailPage() {
   const [newActivity, setNewActivity] = useState('');
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
 
   // Loading takes priority over not-found: while the first fetch is in flight there
   // is neither data nor an error yet, and that must render a spinner — not a
@@ -112,12 +114,22 @@ export default function ContactDetailPage() {
   if (error || !data) {
     return (
       <div className="max-w-5xl mx-auto p-6 space-y-6">
-        <button
-          onClick={() => router.back()}
-          className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900"
-        >
-          <ArrowLeft className="w-4 h-4" /> Back
-        </button>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => router.back()}
+            title="Go back"
+            className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back
+          </button>
+          <Link
+            href="/contacts"
+            className="text-sm font-medium text-blue-600 hover:text-blue-700"
+          >
+            All Contacts
+          </Link>
+        </div>
         <div className="bg-surface rounded-xl border border-gray-200 p-10 text-center">
           <h1 className="text-xl font-semibold text-gray-900">Contact not found</h1>
           <p className="mt-2 text-sm text-gray-500">
@@ -168,6 +180,10 @@ export default function ContactDetailPage() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
+    if (!form.firstName.trim()) {
+      setMutationError('First name is required');
+      return;
+    }
     setSaving(true);
     setMutationError(null);
     try {
@@ -223,7 +239,8 @@ export default function ContactDetailPage() {
   };
 
   const handleUpdateStatus = async (status: string) => {
-    if (!data.lead) return;
+    if (!data.lead || updatingStatus) return;
+    setUpdatingStatus(status);
     setMutationError(null);
     try {
       const res = await fetch(`/api/leads/${data.lead.id}`, {
@@ -239,19 +256,32 @@ export default function ContactDetailPage() {
       await mutate();
     } catch (err) {
       setMutationError(err instanceof Error ? err.message : 'Network error while updating lead status');
+    } finally {
+      setUpdatingStatus(null);
     }
   };
 
+  const activities = Array.isArray(data.activities) ? data.activities : [];
+  const communications = Array.isArray(data.communications) ? data.communications : [];
+
   return (
     <div className="max-w-5xl mx-auto p-6 space-y-6">
-      <button
-        type="button"
-        onClick={() => router.back()}
-        title="Go back"
-        className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900"
-      >
-        <ArrowLeft className="w-4 h-4" /> Back
-      </button>
+      <div className="flex items-center gap-4">
+        <button
+          type="button"
+          onClick={() => router.back()}
+          title="Go back"
+          className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900"
+        >
+          <ArrowLeft className="w-4 h-4" /> Back
+        </button>
+        <Link
+          href="/contacts"
+          className="text-sm font-medium text-blue-600 hover:text-blue-700"
+        >
+          All Contacts
+        </Link>
+      </div>
 
       {mutationError && (
         <div
@@ -320,15 +350,16 @@ export default function ContactDetailPage() {
               <button
                 key={s}
                 type="button"
+                disabled={updatingStatus !== null}
                 onClick={() => handleUpdateStatus(s)}
                 title={`Set lead status to ${s.replace(/_/g, ' ')}`}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium border transition ${
+                className={`px-3 py-1.5 rounded-full text-xs font-medium border transition disabled:opacity-60 ${
                   data.lead?.status === s
                     ? 'bg-blue-600 text-white border-blue-600'
                     : 'border-gray-300 text-gray-600 hover:bg-gray-50'
                 }`}
               >
-                {s.replace(/_/g, ' ')}
+                {updatingStatus === s ? 'Saving...' : s.replace(/_/g, ' ')}
               </button>
             ))}
           </div>
@@ -511,12 +542,12 @@ export default function ContactDetailPage() {
               </button>
             </form>
             <div className="space-y-3">
-              {data.activities.length === 0 ? (
+              {activities.length === 0 ? (
                 <p className="text-sm text-gray-400">
                   No activity yet. Use the note box above to log the first touchpoint.
                 </p>
               ) : (
-                data.activities.map((activity) => (
+                activities.map((activity) => (
                   <div key={activity.id} className="flex gap-3">
                     <div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center flex-shrink-0">
                       <Clock className="w-4 h-4 text-gray-400" />
@@ -540,11 +571,11 @@ export default function ContactDetailPage() {
             <h2 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
               <MessageSquare className="w-4 h-4" /> Communications
             </h2>
-            {data.communications.length === 0 ? (
+            {communications.length === 0 ? (
               <p className="text-sm text-gray-400">No communications yet.</p>
             ) : (
               <div className="space-y-3">
-                {data.communications.map((comm) => (
+                {communications.map((comm) => (
                   <div key={comm.id} className="border-l-2 border-gray-200 pl-3">
                     <p className="text-xs text-gray-400">
                       {comm.channel} · {comm.direction} · {new Date(comm.sentAt).toLocaleString()}

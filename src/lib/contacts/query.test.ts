@@ -3,6 +3,8 @@ import {
   buildPaginationMeta,
   DEFAULT_PAGE_LIMIT,
   MAX_PAGE_LIMIT,
+  parseContactCreate,
+  parseContactPatch,
   parseContactsQuery,
   parseLeadStatus,
   sanitizeContactPatch,
@@ -111,5 +113,100 @@ describe('sanitizeContactPatch', () => {
     expect(sanitizeContactPatch({ firstName: '   ', stage: 'Hot' })).toEqual({ stage: 'Hot' });
     expect(sanitizeContactPatch(null)).toEqual({});
     expect(sanitizeContactPatch([])).toEqual({});
+  });
+});
+
+describe('parseContactCreate', () => {
+  it('validates and normalizes a valid contact/lead creation payload', () => {
+    const parsed = parseContactCreate({
+      firstName: '  Jane ',
+      lastName: '  Doe ',
+      email: ' jane@example.com ',
+      phone: ' 555-1234 ',
+      source: ' Zillow ',
+      stage: ' Hot ',
+      initialTags: 'buyer, VIP, buyer',
+      isLead: true,
+    });
+    expect(parsed).toEqual({
+      ok: true,
+      value: {
+        firstName: 'Jane',
+        lastName: 'Doe',
+        email: 'jane@example.com',
+        phone: '555-1234',
+        source: 'Zillow',
+        role: null,
+        stage: 'Hot',
+        initialTags: ['buyer', 'VIP'],
+        isLead: true,
+      },
+    });
+  });
+
+  it('allows optional fields to be omitted and parses array tags', () => {
+    const parsed = parseContactCreate({
+      firstName: 'Alex',
+      initialTags: ['first-time', 'vip', 'VIP'],
+    });
+    expect(parsed).toEqual({
+      ok: true,
+      value: {
+        firstName: 'Alex',
+        lastName: null,
+        email: null,
+        phone: null,
+        source: null,
+        role: null,
+        stage: null,
+        initialTags: ['first-time', 'vip'],
+        isLead: false,
+      },
+    });
+  });
+
+  it('rejects missing firstName, invalid types, and non-object payloads', () => {
+    expect(parseContactCreate({ firstName: '   ' }).ok).toBe(false);
+    expect(parseContactCreate({ firstName: 'Jane', isLead: 'yes' }).ok).toBe(false);
+    expect(parseContactCreate({ firstName: 'Jane', email: 123 }).ok).toBe(false);
+    expect(parseContactCreate({ firstName: 'Jane', initialTags: [42] }).ok).toBe(false);
+    expect(parseContactCreate(null).ok).toBe(false);
+    expect(parseContactCreate([]).ok).toBe(false);
+  });
+});
+
+describe('parseContactPatch', () => {
+  it('validates allowed contact updates and optional activity notes', () => {
+    const parsed = parseContactPatch({
+      firstName: '  Jane ',
+      lastName: '',
+      email: 'jane@example.com',
+      phone: null,
+      notes: '  Called regarding open house ',
+      tenantId: 'evil',
+    });
+    expect(parsed).toEqual({
+      ok: true,
+      value: {
+        contactData: {
+          firstName: 'Jane',
+          lastName: null,
+          email: 'jane@example.com',
+          phone: null,
+        },
+        notes: 'Called regarding open house',
+      },
+    });
+  });
+
+  it('allows note-only patches and rejects whitespace firstName or empty patches', () => {
+    expect(parseContactPatch({ notes: 'Followed up' })).toEqual({
+      ok: true,
+      value: { contactData: {}, notes: 'Followed up' },
+    });
+    expect(parseContactPatch({ firstName: '   ' }).ok).toBe(false);
+    expect(parseContactPatch({ notes: '   ' }).ok).toBe(false);
+    expect(parseContactPatch({ tenantId: 'evil' }).ok).toBe(false);
+    expect(parseContactPatch(null).ok).toBe(false);
   });
 });

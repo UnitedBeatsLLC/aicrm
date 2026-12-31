@@ -148,7 +148,7 @@ describe('resolveRoleGrants', () => {
 
 describe('builtin role coverage', () => {
   it('every builtin role only names real modules', () => {
-    for (const [role, grants] of Object.entries(BUILTIN_ROLE_GRANTS)) {
+    for (const [, grants] of Object.entries(BUILTIN_ROLE_GRANTS)) {
       for (const mod of Object.keys(grants)) {
         expect(PERMISSION_MODULES).toContain(mod as never);
       }

@@ -22,7 +22,6 @@ export async function POST(
 ) {
   const auth = await requirePermission('campaigns', 'manage');
   if (auth instanceof NextResponse) return auth;
-  const session = auth.session;
 
   const { id } = await params;
   const tenantId = await sessionTenantId();

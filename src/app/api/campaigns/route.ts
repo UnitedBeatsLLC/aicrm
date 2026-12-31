@@ -6,7 +6,6 @@ import { requirePermission } from '@/lib/auth/session-guard';
 export async function GET() {
   const auth = await requirePermission('campaigns', 'read');
   if (auth instanceof NextResponse) return auth;
-  const session = auth.session;
 
   // BUGFIX: this used to be `where: { tenantId: session.brokerageId }`, which
   // compares a Tenant.id column against a Brokerage.id value — different id
@@ -39,7 +38,6 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const auth = await requirePermission('campaigns', 'create');
   if (auth instanceof NextResponse) return auth;
-  const session = auth.session;
 
   // Same wrong-id-space bug as GET: the created campaign was written with the
   // brokerage id in a tenant column, so it was invisible to every later query.

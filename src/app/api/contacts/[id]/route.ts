@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
-import { sanitizeContactPatch } from '@/lib/contacts/query';
+import { parseContactPatch } from '@/lib/contacts/query';
 
 export async function GET(
   request: NextRequest,
@@ -72,17 +72,17 @@ export async function PATCH(
   const { id } = await params;
 
   try {
-    let body;
+    let rawBody: unknown;
     try {
-      body = await request.json();
+      rawBody = await request.json();
     } catch {
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const contactData = sanitizeContactPatch(body);
-    const noteText =
-      body && typeof body === 'object' && typeof (body as Record<string, unknown>).notes === 'string'
-        ? ((body as Record<string, unknown>).notes as string).trim()
-        : '';
+    const parsedPatch = parseContactPatch(rawBody);
+    if (!parsedPatch.ok) {
+      return NextResponse.json({ error: parsedPatch.error }, { status: 400 });
+    }
+    const { contactData, notes: noteText } = parsedPatch.value;
 
     // Verify contact exists within the authenticated session's tenant.
     const existing = await prisma.contact.findUnique({
