@@ -424,3 +424,41 @@ Replace the 12 raw browser `alert('Failed to ...')` calls across `DirectMailCard
 ### Blockers
 
 - Live Resend/Twilio API keys (Robert); prototype SPA in `public/` disposition (owner call); M4 reputation/reviews credentials (Robert); Edge CDP `:9222` has no listening socket (`PID 126072` running without bound port) and standalone rebuild blocked on fresh build hypothesis.
+
+## Builder loop cycle 3 - 2026-12-31T14:28:26Z
+
+### Verified deltas
+
+- Shipped commit `2872726` (`fix(ui,api): replace raw alert() dialogs with inline errors and guard tasks agentId scoping (v0.14.78)`), 9 files changed (+459/-80), pushed to `origin main` (`3cd0bec..2872726`, `main...origin/main` = `0	0`). Stays `v0.14.78` (hardening and error-handling fixes, no new capability).
+- `src/app/api/tasks/route.ts`: added `!session.agentId` guards on `GET` (returns `{ tasks: [] }`) and `POST` (returns `400` `{ error: 'Agent profile required to create tasks' }`).
+- `src/app/api/tasks/[id]/route.ts`: added `!session.agentId` -> `401` guards on `GET`, `PATCH`, and `DELETE` so Prisma cannot omit the `agentId` scope on single-task operations.
+- Replaced all 14 raw browser `alert()` calls across 6 files with accessible inline `role="alert"` banners reading server `{ error }` JSON plus `try/catch` network error handling:
+  - `src/components/ReminderRulesCard.tsx` (2 alerts -> inline `actionError`, hardened SWR `fetcher` + `readError`, `deletingId` busy guard).
+  - `src/components/DirectMailCard.tsx` (4 alerts -> separate inline `templateError`, `queueError`, and `statusError` banners adjacent to each control, hardened SWR `fetcher` + `readError`, `updatingSendId` busy guard).
+  - `src/components/SocialStudio.tsx` (3 alerts + `connectAccount` failure -> inline `loadError` with Retry and `actionError`, hardened SWR `readError`, `connectingPlatform` busy guard, `updatePost` returning `boolean` so `handleSchedule` preserves draft timestamp on failed update).
+  - `src/components/WorkflowManager.tsx` (1 alert + silent load catch -> inline `loadError` and `actionError`, `?? []` guards, `aria-label`/`title` hints).
+  - `src/components/FunnelBuilder.tsx` (1 alert + silent load catch -> inline `loadError` with Retry and `actionError`, `?? []` guards, `aria-label`/`title` hints).
+  - `src/app/offers/page.tsx` (3 alerts -> inline `actionError`, hardened SWR `fetcher` + `readError` + Retry, `patchOffer` returning `boolean` so `handleSaveDetail` keeps inline editor open on failed PATCH, header toggle `New Offer` / `Close Form`). All destructive `confirm(...)` delete guards preserved.
+- `README.md`: updated status summary line to reflect inline error feedback replacing raw `alert()` calls (stays `v0.14.78`).
+- Verifiers (2026-12-31, run after final code edit):
+  - `src/` regex audit for `\balert\s*\(` -> `0` remaining (all 14 removed).
+  - Balanced-brace `<button>` audit across `src/**/*.tsx` -> `0` non-submit dead buttons, `0` genuine icon-only buttons missing `title`/`aria-label`.
+  - `npx tsc --noEmit` -> PASS (0 errors).
+  - `npx eslint src` -> PASS (0 errors, 15 pre-existing warnings; 0 warnings in all 8 modified source files).
+  - `npx vitest run` -> PASS (27/27 test files, 277/277 tests passed).
+  - `git --no-optional-locks diff --check 3cd0bec..2872726` -> clean.
+  - `git --no-optional-locks rev-list --left-right --count main...origin/main` -> `0	0` at `2872726`.
+  - `GET http://127.0.0.1:3010/aicrm/api/health` -> `200` (`database: ok`, `schema: ok`, `uptimeSeconds: 748855` at `2026-12-31T14:28:26Z`).
+
+### Unverified live / environment notes
+
+- Live browser render of `2872726` (and earlier `dc7c800`, `d1c3913`, `b40bc43`) remains **UNVERIFIED** live: `.next/standalone` on `:3010` (`PID 84400`) predates `dc7c800`, and Microsoft Edge CDP (`:9222`) refused connection (`WinError 10061` on `127.0.0.1` and `[::1]`) even though `msedge.exe` PID `126072` is running without a bound listening socket on port 9222. Browser process left untouched.
+- Remaining known UI/API defects queued for next cycle: `HelpCenter.tsx:186` (`Video coming soon`) and `ContactList.tsx:73-80` sending pagination/status query params ignored by `GET /api/contacts`.
+
+### Next cycle
+
+Replace the `Video coming soon` dead placeholder in `HelpCenter.tsx` and wire or reconcile `ContactList.tsx` pagination/status query params against `GET /api/contacts`.
+
+### Blockers
+
+- Live Resend/Twilio API keys (Robert); prototype SPA in `public/` disposition (owner call); M4 reputation/reviews credentials (Robert); Edge CDP `:9222` has no listening socket (`PID 126072` running without bound port) and standalone rebuild blocked on fresh build hypothesis.
