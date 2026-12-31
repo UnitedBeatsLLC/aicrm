@@ -547,7 +547,7 @@ export const WORKFLOW_ACTION_TYPES = [
 ] as const;
 export type WorkflowActionTypeValue = (typeof WORKFLOW_ACTION_TYPES)[number];
 
-function isPlainObject(raw: unknown): raw is Record<string, unknown> {
+export function isPlainObject(raw: unknown): raw is Record<string, unknown> {
   return Boolean(raw) && typeof raw === 'object' && !Array.isArray(raw);
 }
 
@@ -1792,4 +1792,524 @@ export function parseWorkflowTest(raw: unknown): ValidationResult<ParsedWorkflow
       data,
     },
   };
+}
+
+// ─── Cycle 9: Secondary API validators (funnels, social, mail, reminders, saved reports, setup templates) ───
+
+export const SUPPORTED_SOCIAL_PLATFORMS = [
+  'facebook',
+  'instagram',
+  'linkedin',
+  'youtube',
+  'google_business',
+] as const;
+export type SupportedSocialPlatform = (typeof SUPPORTED_SOCIAL_PLATFORMS)[number];
+
+export const SOCIAL_POST_STATUSES = ['DRAFT', 'SCHEDULED', 'PUBLISHED', 'FAILED'] as const;
+export type SocialPostStatusValue = (typeof SOCIAL_POST_STATUSES)[number];
+
+export const MAIL_TEMPLATE_KINDS = ['letter', 'postcard'] as const;
+export type MailTemplateKindValue = (typeof MAIL_TEMPLATE_KINDS)[number];
+
+export const MAIL_SEND_STATUSES = ['queued', 'sent', 'failed', 'canceled'] as const;
+export type MailSendStatusValue = (typeof MAIL_SEND_STATUSES)[number];
+
+export const REPORT_DIMENSION_VALUES = ['source', 'stage', 'agent', 'leadStatus'] as const;
+export type ReportDimensionValue = (typeof REPORT_DIMENSION_VALUES)[number];
+
+export const REPORT_METRIC_VALUES = ['contacts', 'leads', 'hot', 'won', 'lost', 'winRate'] as const;
+export type ReportMetricValue = (typeof REPORT_METRIC_VALUES)[number];
+
+export function parseSupportedSocialPlatform(
+  raw: unknown,
+  field = 'platform'
+): ValidationResult<SupportedSocialPlatform> {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    return { ok: false, error: `${field} is required` };
+  }
+  const trimmed = raw.trim();
+  if (!(SUPPORTED_SOCIAL_PLATFORMS as readonly string[]).includes(trimmed)) {
+    return {
+      ok: false,
+      error: `Unsupported ${field}: ${trimmed}. Expected one of: ${SUPPORTED_SOCIAL_PLATFORMS.join(', ')}`,
+    };
+  }
+  return { ok: true, value: trimmed as SupportedSocialPlatform };
+}
+
+export interface ParsedFunnelCreate {
+  name: string;
+  domain: string | null;
+}
+
+export function parseFunnelCreate(raw: unknown): ValidationResult<ParsedFunnelCreate> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  if (typeof raw.name !== 'string' || !raw.name.trim()) {
+    return { ok: false, error: 'name is required' };
+  }
+  const name = raw.name.trim();
+  if (name.length > 160) {
+    return { ok: false, error: 'name must be 160 characters or fewer' };
+  }
+  const domainRes = parseOptionalBoundedText(raw.domain, 'domain', 253);
+  if (!domainRes.ok) return domainRes;
+  return { ok: true, value: { name, domain: domainRes.value } };
+}
+
+export interface ParsedSocialOAuthCreate {
+  platform: SupportedSocialPlatform;
+}
+
+export function parseSocialOAuthCreate(raw: unknown): ValidationResult<ParsedSocialOAuthCreate> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  const platform = parseSupportedSocialPlatform(raw.platform, 'platform');
+  if (!platform.ok) return platform;
+  return { ok: true, value: { platform: platform.value } };
+}
+
+export interface ParsedSocialPostCreate {
+  platforms: SupportedSocialPlatform[];
+  topic: string | null;
+  content: string | null;
+  scheduledAt: Date | null;
+}
+
+export function parseSocialPostCreate(raw: unknown): ValidationResult<ParsedSocialPostCreate> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  if (!Array.isArray(raw.platforms) || raw.platforms.length === 0) {
+    return { ok: false, error: 'platforms must be a non-empty array of platform names' };
+  }
+  if (raw.platforms.length > SUPPORTED_SOCIAL_PLATFORMS.length) {
+    return { ok: false, error: 'Too many platforms supplied' };
+  }
+  const platforms: SupportedSocialPlatform[] = [];
+  for (const item of raw.platforms) {
+    const p = parseSupportedSocialPlatform(item, 'platform');
+    if (!p.ok) return p;
+    if (!platforms.includes(p.value)) platforms.push(p.value);
+  }
+
+  const topicRes = parseOptionalBoundedText(raw.topic, 'topic', 400);
+  if (!topicRes.ok) return topicRes;
+  const contentRes = parseOptionalBoundedText(raw.content, 'content', 5000);
+  if (!contentRes.ok) return contentRes;
+
+  if (!topicRes.value && !contentRes.value) {
+    return { ok: false, error: 'topic or content is required' };
+  }
+
+  const scheduledRes = parseSafeOptionalDate(raw.scheduledAt, 'scheduledAt');
+  if (!scheduledRes.ok) return scheduledRes;
+
+  return {
+    ok: true,
+    value: {
+      platforms,
+      topic: topicRes.value,
+      content: contentRes.value,
+      scheduledAt: scheduledRes.value,
+    },
+  };
+}
+
+export interface ParsedSocialPostPatch {
+  content?: string;
+  scheduledAt?: Date | null;
+  status?: SocialPostStatusValue;
+}
+
+export function parseSocialPostPatch(raw: unknown): ValidationResult<ParsedSocialPostPatch> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  const out: ParsedSocialPostPatch = {};
+  if ('content' in raw && raw.content !== undefined) {
+    if (typeof raw.content !== 'string' || !raw.content.trim()) {
+      return { ok: false, error: 'content must be a non-empty string' };
+    }
+    const content = raw.content.trim();
+    if (content.length > 5000) {
+      return { ok: false, error: 'content must be 5000 characters or fewer' };
+    }
+    out.content = content;
+  }
+  if ('scheduledAt' in raw && raw.scheduledAt !== undefined) {
+    const d = parseSafeOptionalDate(raw.scheduledAt, 'scheduledAt');
+    if (!d.ok) return d;
+    out.scheduledAt = d.value;
+  }
+  if ('status' in raw && raw.status !== undefined) {
+    if (
+      typeof raw.status !== 'string' ||
+      !(SOCIAL_POST_STATUSES as readonly string[]).includes(raw.status)
+    ) {
+      return {
+        ok: false,
+        error: `Invalid status. Expected one of: ${SOCIAL_POST_STATUSES.join(', ')}`,
+      };
+    }
+    out.status = raw.status as SocialPostStatusValue;
+  }
+  if (Object.keys(out).length === 0) {
+    return { ok: false, error: 'No valid fields to update' };
+  }
+  return { ok: true, value: out };
+}
+
+export interface ParsedMailSendCreate {
+  templateId: string;
+  recipientName: string;
+  recipientAddress: string;
+  segmentLabel: string | null;
+}
+
+export function parseMailSendCreate(raw: unknown): ValidationResult<ParsedMailSendCreate> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  if (typeof raw.templateId !== 'string' || !raw.templateId.trim()) {
+    return { ok: false, error: 'templateId is required' };
+  }
+  if (typeof raw.recipientName !== 'string' || !raw.recipientName.trim()) {
+    return { ok: false, error: 'recipientName is required' };
+  }
+  if (raw.recipientName.trim().length > 160) {
+    return { ok: false, error: 'recipientName must be 160 characters or fewer' };
+  }
+  if (typeof raw.recipientAddress !== 'string' || !raw.recipientAddress.trim()) {
+    return { ok: false, error: 'recipientAddress is required' };
+  }
+  if (raw.recipientAddress.trim().length > 400) {
+    return { ok: false, error: 'recipientAddress must be 400 characters or fewer' };
+  }
+  const segmentLabelRes = parseOptionalBoundedText(raw.segmentLabel, 'segmentLabel', 160);
+  if (!segmentLabelRes.ok) return segmentLabelRes;
+  return {
+    ok: true,
+    value: {
+      templateId: raw.templateId.trim(),
+      recipientName: raw.recipientName.trim(),
+      recipientAddress: raw.recipientAddress.trim(),
+      segmentLabel: segmentLabelRes.value,
+    },
+  };
+}
+
+export function parseMailSendPatch(raw: unknown): ValidationResult<{ status: MailSendStatusValue }> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  if (typeof raw.status !== 'string' || !(MAIL_SEND_STATUSES as readonly string[]).includes(raw.status)) {
+    return {
+      ok: false,
+      error: `Invalid status. Expected one of: ${MAIL_SEND_STATUSES.join(', ')}`,
+    };
+  }
+  return { ok: true, value: { status: raw.status as MailSendStatusValue } };
+}
+
+export interface ParsedMailTemplateCreate {
+  name: string;
+  kind: MailTemplateKindValue;
+  subject: string | null;
+  body: string;
+}
+
+export function parseMailTemplateCreate(raw: unknown): ValidationResult<ParsedMailTemplateCreate> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  if (typeof raw.name !== 'string' || !raw.name.trim()) {
+    return { ok: false, error: 'name is required' };
+  }
+  const name = raw.name.trim();
+  if (name.length > 160) {
+    return { ok: false, error: 'name must be 160 characters or fewer' };
+  }
+  if (typeof raw.body !== 'string' || !raw.body.trim()) {
+    return { ok: false, error: 'body is required' };
+  }
+  const body = raw.body.trim();
+  if (body.length > 10000) {
+    return { ok: false, error: 'body must be 10000 characters or fewer' };
+  }
+  let kind: MailTemplateKindValue = 'letter';
+  if (raw.kind !== undefined && raw.kind !== null) {
+    if (typeof raw.kind !== 'string' || !(MAIL_TEMPLATE_KINDS as readonly string[]).includes(raw.kind)) {
+      return { ok: false, error: `kind must be one of: ${MAIL_TEMPLATE_KINDS.join(', ')}` };
+    }
+    kind = raw.kind as MailTemplateKindValue;
+  }
+  const subjectRes = parseOptionalBoundedText(raw.subject, 'subject', 200);
+  if (!subjectRes.ok) return subjectRes;
+  return { ok: true, value: { name, kind, subject: subjectRes.value, body } };
+}
+
+export interface ParsedMailTemplatePatch {
+  name?: string;
+  kind?: MailTemplateKindValue;
+  subject?: string | null;
+  body?: string;
+}
+
+export function parseMailTemplatePatch(raw: unknown): ValidationResult<ParsedMailTemplatePatch> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  const out: ParsedMailTemplatePatch = {};
+  if ('name' in raw && raw.name !== undefined) {
+    if (typeof raw.name !== 'string' || !raw.name.trim()) {
+      return { ok: false, error: 'name must be a non-empty string' };
+    }
+    const name = raw.name.trim();
+    if (name.length > 160) return { ok: false, error: 'name must be 160 characters or fewer' };
+    out.name = name;
+  }
+  if ('kind' in raw && raw.kind !== undefined) {
+    if (typeof raw.kind !== 'string' || !(MAIL_TEMPLATE_KINDS as readonly string[]).includes(raw.kind)) {
+      return { ok: false, error: `kind must be one of: ${MAIL_TEMPLATE_KINDS.join(', ')}` };
+    }
+    out.kind = raw.kind as MailTemplateKindValue;
+  }
+  if ('subject' in raw && raw.subject !== undefined) {
+    const subjectRes = parseOptionalBoundedText(raw.subject, 'subject', 200);
+    if (!subjectRes.ok) return subjectRes;
+    out.subject = subjectRes.value;
+  }
+  if ('body' in raw && raw.body !== undefined) {
+    if (typeof raw.body !== 'string' || !raw.body.trim()) {
+      return { ok: false, error: 'body must be a non-empty string' };
+    }
+    const body = raw.body.trim();
+    if (body.length > 10000) return { ok: false, error: 'body must be 10000 characters or fewer' };
+    out.body = body;
+  }
+  if (Object.keys(out).length === 0) {
+    return { ok: false, error: 'No valid fields to update' };
+  }
+  return { ok: true, value: out };
+}
+
+export interface ParsedReminderRuleCreate {
+  name: string;
+  stage: string | null;
+  days: number;
+}
+
+export function parseReminderRuleCreate(raw: unknown): ValidationResult<ParsedReminderRuleCreate> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  if (typeof raw.name !== 'string' || !raw.name.trim()) {
+    return { ok: false, error: 'name is required' };
+  }
+  const name = raw.name.trim();
+  if (name.length > 160) {
+    return { ok: false, error: 'name must be 160 characters or fewer' };
+  }
+  const stageRes = parseOptionalBoundedText(raw.stage, 'stage', 100);
+  if (!stageRes.ok) return stageRes;
+  let days = 3;
+  if (raw.days !== undefined && raw.days !== null) {
+    if (typeof raw.days !== 'number' || !Number.isInteger(raw.days) || raw.days < 1 || raw.days > 3650) {
+      return { ok: false, error: 'days must be an integer between 1 and 3650' };
+    }
+    days = raw.days;
+  }
+  return { ok: true, value: { name, stage: stageRes.value, days } };
+}
+
+export interface ParsedReminderRulePatch {
+  name?: string;
+  stage?: string | null;
+  days?: number;
+}
+
+export function parseReminderRulePatch(raw: unknown): ValidationResult<ParsedReminderRulePatch> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  const out: ParsedReminderRulePatch = {};
+  if ('name' in raw && raw.name !== undefined) {
+    if (typeof raw.name !== 'string' || !raw.name.trim()) {
+      return { ok: false, error: 'name must be a non-empty string' };
+    }
+    const name = raw.name.trim();
+    if (name.length > 160) return { ok: false, error: 'name must be 160 characters or fewer' };
+    out.name = name;
+  }
+  if ('stage' in raw && raw.stage !== undefined) {
+    const stageRes = parseOptionalBoundedText(raw.stage, 'stage', 100);
+    if (!stageRes.ok) return stageRes;
+    out.stage = stageRes.value;
+  }
+  if ('days' in raw && raw.days !== undefined) {
+    if (typeof raw.days !== 'number' || !Number.isInteger(raw.days) || raw.days < 1 || raw.days > 3650) {
+      return { ok: false, error: 'days must be an integer between 1 and 3650' };
+    }
+    out.days = raw.days;
+  }
+  if (Object.keys(out).length === 0) {
+    return { ok: false, error: 'No valid fields to update' };
+  }
+  return { ok: true, value: out };
+}
+
+export interface ParsedSavedReportConfig {
+  dimension: ReportDimensionValue;
+  metric: ReportMetricValue;
+  days: number;
+}
+
+function parseSavedReportConfig(raw: unknown): ValidationResult<ParsedSavedReportConfig> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'config must be an object' };
+  }
+  if (
+    typeof raw.dimension !== 'string' ||
+    !(REPORT_DIMENSION_VALUES as readonly string[]).includes(raw.dimension)
+  ) {
+    return {
+      ok: false,
+      error: `Invalid config.dimension. Expected one of: ${REPORT_DIMENSION_VALUES.join(', ')}`,
+    };
+  }
+  if (typeof raw.metric !== 'string' || !(REPORT_METRIC_VALUES as readonly string[]).includes(raw.metric)) {
+    return {
+      ok: false,
+      error: `Invalid config.metric. Expected one of: ${REPORT_METRIC_VALUES.join(', ')}`,
+    };
+  }
+  let days = 30;
+  if (raw.days !== undefined && raw.days !== null) {
+    if (typeof raw.days !== 'number' || !Number.isInteger(raw.days) || raw.days < 1 || raw.days > 365) {
+      return { ok: false, error: 'config.days must be an integer between 1 and 365' };
+    }
+    days = raw.days;
+  }
+  return {
+    ok: true,
+    value: {
+      dimension: raw.dimension as ReportDimensionValue,
+      metric: raw.metric as ReportMetricValue,
+      days,
+    },
+  };
+}
+
+export function parseSavedReportCreate(raw: unknown): ValidationResult<{ name: string; config: ParsedSavedReportConfig }> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  if (typeof raw.name !== 'string' || !raw.name.trim()) {
+    return { ok: false, error: 'name is required' };
+  }
+  const name = raw.name.trim();
+  if (name.length > 120) {
+    return { ok: false, error: 'name must be 120 characters or fewer' };
+  }
+  const cfg = parseSavedReportConfig(raw.config);
+  if (!cfg.ok) return cfg;
+  return { ok: true, value: { name, config: cfg.value } };
+}
+
+export function parseSavedReportPatch(raw: unknown): ValidationResult<{ name?: string; config?: ParsedSavedReportConfig }> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  const out: { name?: string; config?: ParsedSavedReportConfig } = {};
+  if ('name' in raw && raw.name !== undefined) {
+    if (typeof raw.name !== 'string' || !raw.name.trim()) {
+      return { ok: false, error: 'name must be a non-empty string' };
+    }
+    const name = raw.name.trim();
+    if (name.length > 120) return { ok: false, error: 'name must be 120 characters or fewer' };
+    out.name = name;
+  }
+  if ('config' in raw && raw.config !== undefined) {
+    const cfg = parseSavedReportConfig(raw.config);
+    if (!cfg.ok) return cfg;
+    out.config = cfg.value;
+  }
+  if (Object.keys(out).length === 0) {
+    return { ok: false, error: 'Nothing to update' };
+  }
+  return { ok: true, value: out };
+}
+
+export interface ParsedSetupTemplateCreate {
+  name: string;
+  description: string | null;
+  mode: 'snapshot' | 'payload';
+  payload: unknown;
+}
+
+export function parseSetupTemplateCreate(raw: unknown): ValidationResult<ParsedSetupTemplateCreate> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  if (typeof raw.name !== 'string' || !raw.name.trim()) {
+    return { ok: false, error: 'name is required' };
+  }
+  const name = raw.name.trim();
+  if (name.length > 120) {
+    return { ok: false, error: 'name must be 120 characters or fewer' };
+  }
+  const descRes = parseOptionalBoundedText(raw.description, 'description', 500);
+  if (!descRes.ok) return descRes;
+
+  if (raw.mode === 'snapshot') {
+    return { ok: true, value: { name, description: descRes.value, mode: 'snapshot', payload: undefined } };
+  }
+  if (raw.payload !== undefined) {
+    return { ok: true, value: { name, description: descRes.value, mode: 'payload', payload: raw.payload } };
+  }
+  return { ok: false, error: 'supply mode: "snapshot" or a payload object' };
+}
+
+export interface ValidatedBrandingSettings {
+  appName: string | null;
+  logoUrl: string | null;
+  primaryColor: string | null;
+}
+
+export function parseBrandingSettingsStrict(raw: unknown): ValidationResult<ValidatedBrandingSettings> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'settings must be an object' };
+  }
+  const appNameRes = parseOptionalBoundedText(raw.appName, 'appName', 80);
+  if (!appNameRes.ok) return appNameRes;
+
+  let logoUrl: string | null = null;
+  if (raw.logoUrl !== undefined && raw.logoUrl !== null) {
+    if (typeof raw.logoUrl !== 'string') {
+      return { ok: false, error: 'logoUrl must be a valid http(s) URL or null' };
+    }
+    if (raw.logoUrl.trim() !== '') {
+      const parsedUrl = parseSafeHttpUrl(raw.logoUrl);
+      if (!parsedUrl.ok) return parsedUrl;
+      logoUrl = parsedUrl.value;
+    }
+  }
+
+  let primaryColor: string | null = null;
+  if (raw.primaryColor !== undefined && raw.primaryColor !== null) {
+    if (typeof raw.primaryColor !== 'string') {
+      return { ok: false, error: 'primaryColor must be a 6-digit hex color (#rrggbb) or null' };
+    }
+    if (raw.primaryColor.trim() !== '') {
+      if (!isValidHexColor(raw.primaryColor)) {
+        return { ok: false, error: 'primaryColor must be a 6-digit hex color (#rrggbb)' };
+      }
+      primaryColor = raw.primaryColor.trim().toLowerCase();
+    }
+  }
+
+  return { ok: true, value: { appName: appNameRes.value, logoUrl, primaryColor } };
 }

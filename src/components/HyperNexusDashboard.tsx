@@ -2,9 +2,45 @@
 
 import React, { useState } from 'react';
 import useSWR from 'swr';
-import { LayoutDashboard, ExternalLink, Server, RefreshCw } from 'lucide-react';
+import { LayoutDashboard, ExternalLink, Server, RefreshCw, AlertCircle } from 'lucide-react';
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const DEFAULT_DASHBOARD_URL = 'http://127.0.0.1:7779';
+
+function resolveSafeUrl(raw: string | undefined): string {
+  if (!raw) return DEFAULT_DASHBOARD_URL;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return parsed.toString();
+  } catch {
+    return DEFAULT_DASHBOARD_URL;
+  }
+  return DEFAULT_DASHBOARD_URL;
+}
+
+const fetcher = async (
+  url: string
+): Promise<{
+  connected?: boolean;
+  url?: string;
+  health?: { version?: string; uptimeSec?: number };
+}> => {
+  const res = await fetch(url);
+  const body = (await res.json().catch(() => null)) as {
+    connected?: boolean;
+    url?: string;
+    health?: { version?: string; uptimeSec?: number };
+    error?: string;
+  } | null;
+  if (!res.ok) {
+    throw new Error(
+      body?.error ||
+        (res.status === 403
+          ? 'You do not have permission to view HyperNexus kernel status.'
+          : `Failed to load kernel status (${res.status})`)
+    );
+  }
+  return body ?? {};
+};
 
 /**
  * Embeds the HyperNexus web dashboard (apps/web) via iframe.
@@ -12,16 +48,16 @@ const fetcher = (url: string) => fetch(url).then((r) => r.json());
  * we show a fallback with the kernel status and instructions.
  */
 export default function HyperNexusDashboard() {
-  const dashboardUrl =
-    process.env.NEXT_PUBLIC_HYPERNEXUS_DASHBOARD_URL || 'http://127.0.0.1:7779';
+  const dashboardUrl = resolveSafeUrl(process.env.NEXT_PUBLIC_HYPERNEXUS_DASHBOARD_URL);
 
-  const { data: kernel, mutate } = useSWR<{
-    connected: boolean;
-    url: string;
+  const { data: kernel, error: kernelError, mutate } = useSWR<{
+    connected?: boolean;
+    url?: string;
     health?: { version?: string; uptimeSec?: number };
-  }>('/api/hypernexus/kernel', fetcher, { refreshInterval: 15000 });
+  }>('/api/hypernexus/kernel', fetcher, { refreshInterval: 15000, shouldRetryOnError: false });
 
   const [iframeFailed, setIframeFailed] = useState(false);
+  const [iframeKey, setIframeKey] = useState(0);
 
   return (
     <div className="space-y-4">
@@ -31,12 +67,17 @@ export default function HyperNexusDashboard() {
           <h3 className="font-semibold text-gray-900">HyperNexus Dashboard</h3>
         </div>
         <div className="flex items-center gap-2">
-          {kernel?.connected && (
+          {kernelError ? (
+            <span role="alert" className="flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-red-100 text-red-700">
+              <AlertCircle className="w-3 h-3" />
+              Kernel status unavailable
+            </span>
+          ) : kernel?.connected ? (
             <span className="flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700">
               <Server className="w-3 h-3" />
               Kernel v{kernel.health?.version || '?'}
             </span>
-          )}
+          ) : null}
           <a
             href={dashboardUrl}
             target="_blank"
@@ -49,9 +90,10 @@ export default function HyperNexusDashboard() {
             type="button"
             onClick={() => {
               setIframeFailed(false);
-              mutate();
+              setIframeKey((k) => k + 1);
+              void mutate();
             }}
-            className="p-1 text-gray-400 hover:text-gray-600"
+            className="p-1 text-gray-400 hover:text-gray-600 cursor-pointer"
             title="Reload"
             aria-label="Reload HyperNexus dashboard"
           >
@@ -59,6 +101,25 @@ export default function HyperNexusDashboard() {
           </button>
         </div>
       </div>
+
+      {kernelError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 p-3 flex items-center justify-between gap-3 text-sm text-red-700"
+        >
+          <span className="flex items-center gap-1.5">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            {kernelError instanceof Error ? kernelError.message : 'Failed to check kernel status.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => void mutate()}
+            className="rounded border border-red-300 bg-white px-2.5 py-1 text-xs font-medium hover:bg-red-100 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {iframeFailed ? (
         <div className="bg-surface border border-gray-200 rounded-xl p-8 text-center">
@@ -75,8 +136,13 @@ export default function HyperNexusDashboard() {
             <p>pnpm dev:web</p>
           </div>
           <button
-            onClick={() => setIframeFailed(false)}
-            className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
+            type="button"
+            onClick={() => {
+              setIframeFailed(false);
+              setIframeKey((k) => k + 1);
+              void mutate();
+            }}
+            className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 cursor-pointer"
           >
             Retry
           </button>
@@ -84,6 +150,7 @@ export default function HyperNexusDashboard() {
       ) : (
         <div className="bg-surface border border-gray-200 rounded-xl overflow-hidden">
           <iframe
+            key={iframeKey}
             src={dashboardUrl}
             title="HyperNexus Dashboard"
             className="w-full h-[70vh]"

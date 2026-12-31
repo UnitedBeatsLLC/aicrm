@@ -36,17 +36,22 @@ export async function GET(request: NextRequest) {
     // Fall back to the default bound rather than failing the whole read.
   }
 
-  const logs = await prisma.agentAuditLog.findMany({
-    where: { brokerageId },
-    orderBy: { createdAt: 'desc' },
-    take: limit,
-    select: {
-      id: true,
-      action: true,
-      reasoning: true,
-      createdAt: true,
-    },
-  });
+  try {
+    const logs = await prisma.agentAuditLog.findMany({
+      where: { brokerageId },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+      select: {
+        id: true,
+        action: true,
+        reasoning: true,
+        createdAt: true,
+      },
+    });
 
-  return NextResponse.json({ logs });
+    return NextResponse.json({ logs });
+  } catch (error) {
+    console.error('Error fetching audit logs:', error);
+    return NextResponse.json({ error: 'Failed to fetch audit logs' }, { status: 500 });
+  }
 }

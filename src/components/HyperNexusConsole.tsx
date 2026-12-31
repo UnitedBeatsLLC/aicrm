@@ -17,6 +17,7 @@ interface LogEntry {
   role: 'user' | 'system';
   text: string;
   intent?: string;
+  isError?: boolean;
 }
 
 const EXAMPLE_COMMANDS = [
@@ -34,7 +35,7 @@ export default function HyperNexusConsole() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!command.trim()) return;
+    if (!command.trim() || loading) return;
 
     const cmd = command.trim();
     setCommand('');
@@ -51,15 +52,33 @@ export default function HyperNexusConsole() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ command: cmd }),
       });
-      const result: CommandResult = await res.json();
+      const result = (await res.json().catch(() => null)) as (CommandResult & { error?: string }) | null;
+
+      if (!res.ok || !result) {
+        setLog((prev) => [
+          ...prev,
+          {
+            id: `s-${Date.now()}`,
+            role: 'system',
+            text: result?.error || result?.message || `Command failed (${res.status}).`,
+            isError: true,
+          },
+        ]);
+        return;
+      }
 
       setLog((prev) => [
         ...prev,
         {
           id: `s-${Date.now()}`,
           role: 'system',
-          text: result.message,
+          text: typeof result.message === 'string' && result.message.trim()
+            ? result.message
+            : result.success
+              ? 'Command completed.'
+              : 'Command could not be completed.',
           intent: result.intent,
+          isError: result.success === false,
         },
       ]);
     } catch {
@@ -69,6 +88,7 @@ export default function HyperNexusConsole() {
           id: `s-${Date.now()}`,
           role: 'system',
           text: 'Error: failed to reach HyperNexus.',
+          isError: true,
         },
       ]);
     } finally {
@@ -93,8 +113,11 @@ export default function HyperNexusConsole() {
         {EXAMPLE_COMMANDS.map((cmd) => (
           <button
             key={cmd}
+            type="button"
+            disabled={loading}
+            title={`Use example command: ${cmd}`}
             onClick={() => setCommand(cmd)}
-            className="px-3 py-1.5 text-xs bg-purple-50 text-purple-700 border border-purple-200 rounded-full hover:bg-purple-100"
+            className="px-3 py-1.5 text-xs bg-purple-50 text-purple-700 border border-purple-200 rounded-full hover:bg-purple-100 disabled:opacity-50 cursor-pointer"
           >
             {cmd}
           </button>
@@ -102,7 +125,12 @@ export default function HyperNexusConsole() {
       </div>
 
       {/* Log */}
-      <div className="bg-zinc-950 rounded-xl p-4 min-h-[300px] max-h-[400px] overflow-y-auto font-mono text-sm space-y-3 border border-zinc-800">
+      <div
+        role="log"
+        aria-live="polite"
+        aria-label="HyperNexus command output"
+        className="bg-zinc-950 rounded-xl p-4 min-h-[300px] max-h-[400px] overflow-y-auto font-mono text-sm space-y-3 border border-zinc-800"
+      >
         {log.length === 0 ? (
           <div className="text-zinc-300 flex items-center gap-2">
             <Terminal className="w-4 h-4 text-cyan-400" />
@@ -117,9 +145,12 @@ export default function HyperNexusConsole() {
                   {entry.text}
                 </div>
               ) : (
-                <div className="text-white">
-                  <span className="text-fuchsia-400 font-semibold">
-                    {entry.intent ? `[${entry.intent}] ` : ''}
+                <div
+                  role={entry.isError ? 'alert' : undefined}
+                  className={entry.isError ? 'text-red-300' : 'text-white'}
+                >
+                  <span className={entry.isError ? 'text-red-400 font-semibold' : 'text-fuchsia-400 font-semibold'}>
+                    {entry.intent ? `[${entry.intent}] ` : entry.isError ? '[error] ' : ''}
                   </span>
                   <span className="whitespace-pre-wrap">{entry.text}</span>
                 </div>
@@ -138,6 +169,7 @@ export default function HyperNexusConsole() {
       <form onSubmit={handleSubmit} className="flex gap-2">
         <input
           type="text"
+          aria-label="HyperNexus command input"
           value={command}
           onChange={(e) => setCommand(e.target.value)}
           placeholder="e.g., 'create a task to call John tomorrow'"
@@ -146,7 +178,8 @@ export default function HyperNexusConsole() {
         <button
           type="submit"
           disabled={loading || !command.trim()}
-          className="flex items-center gap-1 px-4 py-2 bg-purple-600 text-white rounded-lg text-sm hover:bg-purple-700 disabled:opacity-50"
+          title={loading ? 'Running command…' : !command.trim() ? 'Enter a command to run' : 'Run command'}
+          className="flex items-center gap-1 px-4 py-2 bg-purple-600 text-white rounded-lg text-sm hover:bg-purple-700 disabled:opacity-50 cursor-pointer"
         >
           <Send className="w-4 h-4" /> Run
         </button>

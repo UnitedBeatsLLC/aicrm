@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
-import { exchangeCode } from '@/lib/social/oauth';
+import { exchangeCode, isSupportedOAuthPlatform, verifyOAuthState } from '@/lib/social/oauth';
 import { encrypt } from '@/lib/encryption';
 // Every redirect below is built by hand with `new URL(...)`, which Next's basePath
 // does NOT rewrite. Without this prefix they land on `/` and 404 instead of
@@ -23,16 +23,28 @@ export async function GET(
     );
   }
 
+  if (!isSupportedOAuthPlatform(platform)) {
+    return NextResponse.redirect(
+      new URL(withBasePath(`/?socialError=${encodeURIComponent('unsupported_platform')}`), request.url)
+    );
+  }
+
   if (!code || !state) {
     return NextResponse.redirect(
       new URL(withBasePath('/?socialError=missing_code'), request.url)
     );
   }
 
-  const agentId = state.split(':')[0];
+  const verifiedState = verifyOAuthState(state, platform);
+  if (!verifiedState.ok) {
+    return NextResponse.redirect(
+      new URL(withBasePath(`/?socialError=${encodeURIComponent(verifiedState.error)}`), request.url)
+    );
+  }
+  const agentId = verifiedState.agentId;
 
   try {
-    const baseUrl = process.env.APP_URL || `http://${request.headers.get('host')}`;
+    const baseUrl = process.env.APP_URL || request.nextUrl.origin;
     const redirectUri = `${baseUrl}/api/social/callback/${platform}`;
 
     const { accessToken, refreshToken } = await exchangeCode(

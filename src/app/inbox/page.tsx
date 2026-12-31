@@ -27,10 +27,18 @@ const CHANNEL_ICON: Record<string, React.ReactNode> = {
   voice: <Phone className="w-3.5 h-3.5" />,
 };
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string): Promise<{ messages?: CommunicationFact[] }> => {
+  const res = await fetch(url);
+  const body = (await res.json().catch(() => null)) as { messages?: CommunicationFact[]; error?: string } | null;
+  if (!res.ok) {
+    throw new Error(body?.error || `Failed to load conversations (${res.status})`);
+  }
+  return body ?? {};
+};
 
 function formatWhen(iso: string): string {
   const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
   const now = Date.now();
   const diff = now - d.getTime();
   if (diff < 3600_000) {
@@ -45,14 +53,19 @@ export default function InboxPage() {
   const [channel, setChannel] = useState<InboxChannel>('all');
   const [selected, setSelected] = useState<string | null>(null);
 
-  const { data, error, isLoading } = useSWR<{ messages?: CommunicationFact[] }>(
+  const { data, error, isLoading, mutate } = useSWR<{ messages?: CommunicationFact[] }>(
     `/api/communications?channel=${channel}`,
     fetcher
   );
 
+  const messages = useMemo(
+    () => (Array.isArray(data?.messages) ? data.messages : []),
+    [data]
+  );
+
   const threads = useMemo(
-    () => buildInboxThreads(data?.messages ?? [], channel),
-    [data, channel]
+    () => buildInboxThreads(messages, channel),
+    [messages, channel]
   );
 
   const active = selected ? threads.find((t) => t.contactId === selected) ?? null : null;
@@ -98,17 +111,27 @@ export default function InboxPage() {
       </div>
 
       {error && (
-        <p className="text-sm text-destructive flex items-center gap-1.5">
-          <AlertCircle className="w-4 h-4" /> Failed to load conversations.
-        </p>
+        <div role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-destructive/5 p-3 flex items-center justify-between gap-3 text-sm text-destructive">
+          <span className="flex items-center gap-1.5">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            {error instanceof Error ? error.message : 'Failed to load conversations.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => void mutate()}
+            className="rounded-md border border-destructive/40 px-2.5 py-1 text-xs font-medium hover:bg-destructive/10 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
       )}
-      {isLoading && !data && (
+      {isLoading && !data && !error && (
         <p className="text-sm text-muted-foreground flex items-center gap-1.5">
           <Loader2 className="w-4 h-4 animate-spin" /> Loading conversations…
         </p>
       )}
 
-      {!isLoading && data && threads.length === 0 && (
+      {!isLoading && !error && data && threads.length === 0 && (
         <div className="rounded-lg border border-dashed p-10 text-center">
           <Inbox className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
           <p className="text-sm font-medium">No conversations yet</p>
@@ -130,6 +153,8 @@ export default function InboxPage() {
                 key={t.contactId}
                 type="button"
                 onClick={() => setSelected(t.contactId)}
+                aria-pressed={on}
+                aria-label={`Open conversation with ${t.contactName}`}
                 className={`w-full text-left p-3 transition-colors cursor-pointer ${
                   on ? 'bg-primary/5' : 'hover:bg-muted/50'
                 }`}

@@ -34,6 +34,7 @@ export interface StatusChangeResult {
 export async function applyListingStatusChange(input: {
   propertyId?: string;
   mlsNumber?: string;
+  brokerageId?: string;
   newRawStatus: string;
   source: string;
   rawPayload?: unknown;
@@ -42,13 +43,18 @@ export async function applyListingStatusChange(input: {
   if (!normalized) {
     return { changed: false, message: `Unknown listing status: "${input.newRawStatus}"` };
   }
+  if (!input.propertyId && !input.mlsNumber) {
+    return { changed: false, message: 'propertyId or mlsNumber is required' };
+  }
 
+  const identityWhere = input.propertyId
+    ? { id: input.propertyId }
+    : { mlsNumber: input.mlsNumber! };
   const property = await prisma.property.findFirst({
-    where: input.propertyId
-      ? { id: input.propertyId }
-      : input.mlsNumber
-        ? { mlsNumber: input.mlsNumber }
-        : undefined,
+    where: {
+      ...identityWhere,
+      ...(input.brokerageId ? { brokerageId: input.brokerageId } : {}),
+    },
     include: {
       contact: { include: { leads: true } },
     },
@@ -190,6 +196,7 @@ export async function syncAllListings(brokerageId: string) {
         checked++;
         const result = await applyListingStatusChange({
           propertyId: prop.id,
+          brokerageId,
           newRawStatus: raw,
           source: `provider:${provider.id}`,
         });

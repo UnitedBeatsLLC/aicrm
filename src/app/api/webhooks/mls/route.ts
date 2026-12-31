@@ -1,6 +1,15 @@
+import { timingSafeEqual } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
+import { requirePermission } from '@/lib/auth/session-guard';
 import { applyListingStatusChange } from '@/lib/listing-sync';
+
+function safeSecretEqual(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
 
 /**
  * Real-time MLS / Realcomp status push.
@@ -16,55 +25,82 @@ import { applyListingStatusChange } from '@/lib/listing-sync';
  * `listing_status_changed` workflows — in real time.
  */
 export async function POST(request: NextRequest) {
-  const secret = process.env.MLS_WEBHOOK_SECRET;
-  if (secret) {
-    const provided = request.headers.get('x-mls-secret');
-    if (provided !== secret) {
-      return NextResponse.json({ error: 'Invalid webhook secret' }, { status: 401 });
+  try {
+    const secret = process.env.MLS_WEBHOOK_SECRET;
+    if (secret) {
+      const provided = request.headers.get('x-mls-secret');
+      if (!provided || !safeSecretEqual(provided, secret)) {
+        return NextResponse.json({ error: 'Invalid webhook secret' }, { status: 401 });
+      }
+    } else {
+      // Fail closed when MLS_WEBHOOK_SECRET is not configured: allow only authenticated
+      // brokerage users with property update permission rather than accepting anonymous writes.
+      const auth = await requirePermission('properties', 'update');
+      if (auth instanceof NextResponse) return auth;
     }
-  }
 
-  const body = await request.json().catch(() => ({}));
-  const mlsNumber = typeof body.mlsNumber === 'string' ? body.mlsNumber.trim() : undefined;
-  const address = typeof body.address === 'string' ? body.address.trim() : undefined;
-  const city = typeof body.city === 'string' ? body.city.trim() : undefined;
-  const propertyId = typeof body.propertyId === 'string' ? body.propertyId : undefined;
-  const status = typeof body.status === 'string' ? body.status.trim() : '';
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+    }
+    const payload = body as Record<string, unknown>;
 
-  if (!status) {
-    return NextResponse.json({ error: 'status is required' }, { status: 400 });
-  }
-  if (!mlsNumber && !propertyId && !address) {
-    return NextResponse.json(
-      { error: 'mlsNumber, propertyId, or address is required' },
-      { status: 400 }
-    );
-  }
+    const mlsNumber = typeof payload.mlsNumber === 'string' ? payload.mlsNumber.trim() : undefined;
+    const address = typeof payload.address === 'string' ? payload.address.trim() : undefined;
+    const city = typeof payload.city === 'string' ? payload.city.trim() : undefined;
+    const propertyId = typeof payload.propertyId === 'string' ? payload.propertyId.trim() : undefined;
+    const status = typeof payload.status === 'string' ? payload.status.trim() : '';
 
-  // Resolve to a property id when only an address was provided.
-  let resolvedPropertyId = propertyId;
-  if (!resolvedPropertyId && address) {
-    const match = await prisma.property.findFirst({
-      where: city ? { address: { contains: address }, city: { contains: city } } : { address: { contains: address } },
-      select: { id: true },
-    });
-    resolvedPropertyId = match?.id;
-    if (!resolvedPropertyId) {
+    if (!status) {
+      return NextResponse.json({ error: 'status is required' }, { status: 400 });
+    }
+    if (!mlsNumber && !propertyId && !address) {
       return NextResponse.json(
-        { error: `No property found matching address "${address}"` },
-        { status: 404 }
+        { error: 'mlsNumber, propertyId, or address is required' },
+        { status: 400 }
       );
     }
+
+    // Resolve to a property id when only an address was provided.
+    let resolvedPropertyId = propertyId;
+    if (!resolvedPropertyId && address) {
+      const match = await prisma.property.findFirst({
+        where: city ? { address: { contains: address }, city: { contains: city } } : { address: { contains: address } },
+        select: { id: true },
+      });
+      resolvedPropertyId = match?.id;
+      if (!resolvedPropertyId) {
+        return NextResponse.json(
+          { error: `No property found matching address "${address}"` },
+          { status: 404 }
+        );
+      }
+    }
+
+    const provider = typeof payload.provider === 'string' ? payload.provider.trim() : undefined;
+    const source =
+      typeof payload.source === 'string' && payload.source.trim()
+        ? payload.source.trim()
+        : provider
+          ? `webhook:${provider}`
+          : 'webhook';
+
+    const result = await applyListingStatusChange({
+      propertyId: resolvedPropertyId,
+      mlsNumber: mlsNumber || undefined,
+      newRawStatus: status,
+      source,
+      rawPayload: payload,
+    });
+
+    return NextResponse.json({ ...result, provider: 'mls-webhook' });
+  } catch (error) {
+    console.error('MLS webhook processing error:', error);
+    return NextResponse.json({ error: 'Failed to process MLS webhook' }, { status: 500 });
   }
-
-  const provider = typeof body.provider === 'string' ? body.provider.trim() : undefined;
-  const result = await applyListingStatusChange({
-    propertyId: resolvedPropertyId,
-    mlsNumber: mlsNumber,
-    newRawStatus: status,
-    source: body.source ? String(body.source) : provider ? `webhook:${provider}` : 'webhook',
-    rawPayload: body,
-  });
-
-  return NextResponse.json({ ...result, provider: 'mls-webhook' });
 }

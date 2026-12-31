@@ -87,6 +87,24 @@ export type ParseResult =
  * rather than being rejected, so a bundle captured before a feature existed
  * still applies cleanly.
  */
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+
+function parseOptionalSafeLogoUrl(raw: unknown): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) return { ok: true, value: null };
+  if (typeof raw !== 'string') return { ok: false, error: 'payload.settings.logoUrl must be a valid http(s) URL or null' };
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: null };
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return { ok: false, error: 'payload.settings.logoUrl must use http: or https:' };
+    }
+    return { ok: true, value: trimmed };
+  } catch {
+    return { ok: false, error: 'payload.settings.logoUrl must be a valid http(s) URL' };
+  }
+}
+
 export function parseBundle(raw: unknown): ParseResult {
   if (!isObject(raw)) return { ok: false, bundle: null, error: 'payload must be an object' };
 
@@ -104,13 +122,32 @@ export function parseBundle(raw: unknown): ParseResult {
   if (!Array.isArray(workflowsRaw)) return { ok: false, bundle: null, error: 'payload.workflows must be an array' };
   if (!Array.isArray(funnelsRaw)) return { ok: false, bundle: null, error: 'payload.funnels must be an array' };
 
+  const appName =
+    typeof settingsRaw.appName === 'string' && settingsRaw.appName.trim() ? settingsRaw.appName.trim() : null;
+  if (appName && appName.length > 80) {
+    return { ok: false, bundle: null, error: 'payload.settings.appName must be 80 characters or fewer' };
+  }
+  const logoUrlRes = parseOptionalSafeLogoUrl(settingsRaw.logoUrl);
+  if (!logoUrlRes.ok) return { ok: false, bundle: null, error: logoUrlRes.error };
+
+  let primaryColor: string | null = null;
+  if (settingsRaw.primaryColor !== undefined && settingsRaw.primaryColor !== null) {
+    if (typeof settingsRaw.primaryColor !== 'string') {
+      return { ok: false, bundle: null, error: 'payload.settings.primaryColor must be a hex color or null' };
+    }
+    const trimmedColor = settingsRaw.primaryColor.trim();
+    if (trimmedColor) {
+      if (!HEX_COLOR_RE.test(trimmedColor)) {
+        return { ok: false, bundle: null, error: 'payload.settings.primaryColor must be a 6-digit hex color (#rrggbb)' };
+      }
+      primaryColor = trimmedColor.toLowerCase();
+    }
+  }
+
   const settings: BundleSettings = {
-    appName: typeof settingsRaw.appName === 'string' && settingsRaw.appName.trim() ? settingsRaw.appName.trim() : null,
-    logoUrl: typeof settingsRaw.logoUrl === 'string' && settingsRaw.logoUrl.trim() ? settingsRaw.logoUrl.trim() : null,
-    primaryColor:
-      typeof settingsRaw.primaryColor === 'string' && settingsRaw.primaryColor.trim()
-        ? settingsRaw.primaryColor.trim()
-        : null,
+    appName,
+    logoUrl: logoUrlRes.value,
+    primaryColor,
   };
 
   const pipelines: BundlePipeline[] = [];

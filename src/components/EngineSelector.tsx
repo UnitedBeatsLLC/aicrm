@@ -2,9 +2,32 @@
 
 import React from 'react';
 import useSWR from 'swr';
-import { Cpu, Zap, Globe } from 'lucide-react';
+import { Cpu, Zap, Globe, AlertCircle } from 'lucide-react';
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (
+  url: string
+): Promise<{
+  active?: string;
+  activeVersion?: string;
+  engines?: EngineInfo[];
+}> => {
+  const res = await fetch(url);
+  const body = (await res.json().catch(() => null)) as {
+    active?: string;
+    activeVersion?: string;
+    engines?: EngineInfo[];
+    error?: string;
+  } | null;
+  if (!res.ok) {
+    throw new Error(
+      body?.error ||
+        (res.status === 403
+          ? 'You do not have permission to view AI engine settings.'
+          : `Failed to load AI engines (${res.status})`)
+    );
+  }
+  return body ?? {};
+};
 
 interface EngineInfo {
   name: string;
@@ -14,20 +37,39 @@ interface EngineInfo {
 }
 
 export default function EngineSelector() {
-  const { data } = useSWR<{
-    active: string;
-    activeVersion: string;
-    engines: EngineInfo[];
-  }>('/api/ai/engines', fetcher);
+  const { data, error, isLoading, mutate } = useSWR<{
+    active?: string;
+    activeVersion?: string;
+    engines?: EngineInfo[];
+  }>('/api/ai/engines', fetcher, { shouldRetryOnError: false });
+
+  const engines = Array.isArray(data?.engines) ? data.engines : [];
 
   return (
     <div className="p-4 border border-gray-200 rounded-lg">
       <h3 className="font-medium text-gray-900 mb-3">AI Engine (two brains, one interface)</h3>
-      {!data ? (
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 p-3 flex items-center justify-between gap-3 text-sm text-red-700"
+        >
+          <span className="flex items-center gap-1.5">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            {error instanceof Error ? error.message : 'Failed to load AI engines.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => void mutate()}
+            className="rounded border border-red-300 bg-white px-2.5 py-1 text-xs font-medium hover:bg-red-100 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      ) : isLoading || !data ? (
         <p className="text-sm text-gray-400">Loading engines...</p>
       ) : (
         <div className="space-y-3">
-          {data.engines.map((e) => (
+          {engines.map((e) => (
             <div
               key={e.name}
               className={`p-3 rounded-lg border ${
@@ -56,7 +98,7 @@ export default function EngineSelector() {
               </div>
               <p className="text-xs text-gray-600 mt-1">{e.description}</p>
               <p className="text-xs text-gray-400 mt-1">
-                Capabilities: {e.capabilities.join(', ')}
+                Capabilities: {(Array.isArray(e.capabilities) ? e.capabilities : []).join(', ')}
               </p>
             </div>
           ))}

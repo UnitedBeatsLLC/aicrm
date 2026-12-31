@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parseSavedReportPatch } from '@/lib/crm/validate';
 
 /**
  * R6 saved reports — update / delete a single saved report.
@@ -28,10 +30,6 @@ export async function PATCH(
   }
 
   const { id } = await params;
-  const existing = await loadOwnedReport(id, agentId);
-  if (!existing) {
-    return NextResponse.json({ error: 'Report not found' }, { status: 404 });
-  }
 
   let body: unknown;
   try {
@@ -40,39 +38,40 @@ export async function PATCH(
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { name, config } = (body ?? {}) as { name?: string; config?: unknown };
+  const parsed = parseSavedReportPatch(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
 
-  const data: Record<string, unknown> = {};
-  if (name !== undefined) {
-    if (typeof name !== 'string' || name.trim().length === 0) {
-      return NextResponse.json({ error: 'name must be a non-empty string' }, { status: 400 });
+  try {
+    const existing = await loadOwnedReport(id, agentId);
+    if (!existing) {
+      return NextResponse.json({ error: 'Report not found' }, { status: 404 });
     }
-    data.name = name.trim();
-  }
-  if (config !== undefined) {
-    if (!config || typeof config !== 'object' || Array.isArray(config)) {
-      return NextResponse.json({ error: 'config must be an object' }, { status: 400 });
+
+    const data: Prisma.SavedReportUpdateInput = {};
+    if (parsed.value.name !== undefined) data.name = parsed.value.name;
+    if (parsed.value.config !== undefined) {
+      data.config = parsed.value.config as unknown as Prisma.InputJsonValue;
     }
-    data.config = config;
+
+    const report = await prisma.savedReport.update({
+      where: { id: existing.id },
+      data,
+      select: {
+        id: true,
+        name: true,
+        config: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+
+    return NextResponse.json({ report });
+  } catch (error) {
+    console.error('Error updating saved report:', error);
+    return NextResponse.json({ error: 'Failed to update report' }, { status: 500 });
   }
-
-  if (Object.keys(data).length === 0) {
-    return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
-  }
-
-  const report = await prisma.savedReport.update({
-    where: { id },
-    data,
-    select: {
-      id: true,
-      name: true,
-      config: true,
-      createdAt: true,
-      updatedAt: true,
-    },
-  });
-
-  return NextResponse.json({ report });
 }
 
 export async function DELETE(
@@ -88,12 +87,16 @@ export async function DELETE(
   }
 
   const { id } = await params;
-  const existing = await loadOwnedReport(id, agentId);
-  if (!existing) {
-    return NextResponse.json({ error: 'Report not found' }, { status: 404 });
+  try {
+    const existing = await loadOwnedReport(id, agentId);
+    if (!existing) {
+      return NextResponse.json({ error: 'Report not found' }, { status: 404 });
+    }
+
+    await prisma.savedReport.delete({ where: { id: existing.id } });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error('Error deleting saved report:', error);
+    return NextResponse.json({ error: 'Failed to delete report' }, { status: 500 });
   }
-
-  await prisma.savedReport.delete({ where: { id } });
-
-  return NextResponse.json({ ok: true });
 }

@@ -1,13 +1,20 @@
 import { describe, it, expect } from 'vitest';
+import { createOAuthState, isSupportedOAuthPlatform, verifyOAuthState } from '@/lib/social/oauth';
 import {
   DEFAULT_PIPELINE_STAGES,
   escapeCsvCell,
   isValidHexColor,
+  parseBrandingSettingsStrict,
   parseCampaignPatch,
   parseCsvLine,
+  parseFunnelCreate,
   parseLeadPatch,
   parseLeadStatusStrict,
   parseLinkCreate,
+  parseMailSendCreate,
+  parseMailSendPatch,
+  parseMailTemplateCreate,
+  parseMailTemplatePatch,
   parseMilestoneCreate,
   parseMilestonePatch,
   parseOfferCreate,
@@ -16,7 +23,16 @@ import {
   parsePipelineCreate,
   parsePropertyCreate,
   parsePropertyPatch,
+  parseReminderRuleCreate,
+  parseReminderRulePatch,
+  parseSavedReportCreate,
+  parseSavedReportPatch,
   parseSecretCreate,
+  parseSetupTemplateCreate,
+  parseSocialOAuthCreate,
+  parseSocialPostCreate,
+  parseSocialPostPatch,
+  parseSupportedSocialPlatform,
   parseTagList,
   parseTaskCreate,
   parseTaskDueDate,
@@ -321,5 +337,114 @@ describe('transaction, milestone, offer, and workflow validation helpers', () =>
     });
     expect(parseWorkflowTest({}).ok).toBe(false);
     expect(parseWorkflowTest({ workflow: { triggerEvent: 'bogus' } }).ok).toBe(false);
+  });
+});
+
+describe('Cycle 9 secondary API validators and OAuth state signing', () => {
+  it('validates funnels and social payloads strictly', () => {
+    expect(parseFunnelCreate({ name: ' Buyer Funnel ', domain: 'buyers.example.com' })).toEqual({
+      ok: true,
+      value: { name: 'Buyer Funnel', domain: 'buyers.example.com' },
+    });
+    expect(parseFunnelCreate(null).ok).toBe(false);
+    expect(parseFunnelCreate({ name: '   ' }).ok).toBe(false);
+
+    expect(parseSupportedSocialPlatform('facebook')).toEqual({ ok: true, value: 'facebook' });
+    expect(parseSupportedSocialPlatform('toString').ok).toBe(false);
+    expect(parseSocialOAuthCreate({ platform: 'linkedin' })).toEqual({ ok: true, value: { platform: 'linkedin' } });
+    expect(parseSocialOAuthCreate({ platform: '__proto__' }).ok).toBe(false);
+
+    expect(parseSocialPostCreate({ platforms: 'facebook', content: 'Hi' }).ok).toBe(false);
+    expect(parseSocialPostCreate({ platforms: ['bogus'], content: 'Hi' }).ok).toBe(false);
+    expect(parseSocialPostCreate({ platforms: ['facebook', 'facebook'], content: '  Hello world  ' })).toEqual({
+      ok: true,
+      value: { platforms: ['facebook'], topic: null, content: 'Hello world', scheduledAt: null },
+    });
+    expect(parseSocialPostPatch({ status: 'PUBLISHED', scheduledAt: null }).ok).toBe(true);
+    expect(parseSocialPostPatch({ status: 'ARCHIVED' }).ok).toBe(false);
+    expect(parseSocialPostPatch({}).ok).toBe(false);
+  });
+
+  it('validates mail templates, mail sends, and reminder rules', () => {
+    expect(
+      parseMailSendCreate({
+        templateId: ' t1 ',
+        recipientName: ' Jane Doe ',
+        recipientAddress: ' 123 Main St ',
+      })
+    ).toEqual({
+      ok: true,
+      value: { templateId: 't1', recipientName: 'Jane Doe', recipientAddress: '123 Main St', segmentLabel: null },
+    });
+    expect(parseMailSendCreate({ templateId: 123, recipientName: 'A', recipientAddress: 'B' }).ok).toBe(false);
+    expect(parseMailSendPatch({ status: 'sent' })).toEqual({ ok: true, value: { status: 'sent' } });
+    expect(parseMailSendPatch({ status: 'bogus' }).ok).toBe(false);
+
+    expect(parseMailTemplateCreate({ name: ' Postcard ', kind: 'postcard', body: ' Hello ' })).toEqual({
+      ok: true,
+      value: { name: 'Postcard', kind: 'postcard', subject: null, body: 'Hello' },
+    });
+    expect(parseMailTemplateCreate({ name: 'Bad', kind: 'email', body: 'Hi' }).ok).toBe(false);
+    expect(parseMailTemplatePatch({}).ok).toBe(false);
+
+    expect(parseReminderRuleCreate({ name: ' Follow up ', stage: 'Hot', days: 5 })).toEqual({
+      ok: true,
+      value: { name: 'Follow up', stage: 'Hot', days: 5 },
+    });
+    expect(parseReminderRuleCreate({ name: 'Bad', stage: 123 }).ok).toBe(false);
+    expect(parseReminderRuleCreate({ name: 'Bad', days: 5000 }).ok).toBe(false);
+    expect(parseReminderRulePatch({ days: 14, stage: null })).toEqual({
+      ok: true,
+      value: { days: 14, stage: null },
+    });
+    expect(parseReminderRulePatch({}).ok).toBe(false);
+  });
+
+  it('validates saved reports, setup templates, and branding settings strictly', () => {
+    expect(
+      parseSavedReportCreate({ name: ' By Source ', config: { dimension: 'source', metric: 'contacts', days: 60 } })
+    ).toEqual({
+      ok: true,
+      value: { name: 'By Source', config: { dimension: 'source', metric: 'contacts', days: 60 } },
+    });
+    expect(parseSavedReportCreate({ name: 'Bad', config: { dimension: 'nope', metric: 'contacts' } }).ok).toBe(false);
+    expect(parseSavedReportCreate({ name: 'Bad', config: { dimension: 'source', metric: 'contacts', days: 999 } }).ok).toBe(false);
+    expect(parseSavedReportPatch({ config: { dimension: 'stage', metric: 'winRate', days: 90 } }).ok).toBe(true);
+    expect(parseSavedReportPatch({ config: { bad: true } }).ok).toBe(false);
+    expect(parseSavedReportPatch({}).ok).toBe(false);
+
+    expect(parseSetupTemplateCreate({ name: ' Baseline ', mode: 'snapshot' })).toEqual({
+      ok: true,
+      value: { name: 'Baseline', description: null, mode: 'snapshot', payload: undefined },
+    });
+    expect(parseSetupTemplateCreate({ name: 'No mode' }).ok).toBe(false);
+
+    expect(parseBrandingSettingsStrict({ appName: ' Realty Co ', logoUrl: 'https://example.com/logo.png', primaryColor: '#AABBCC' })).toEqual({
+      ok: true,
+      value: { appName: 'Realty Co', logoUrl: 'https://example.com/logo.png', primaryColor: '#aabbcc' },
+    });
+    expect(parseBrandingSettingsStrict({ logoUrl: 'javascript:alert(1)' }).ok).toBe(false);
+    expect(parseBrandingSettingsStrict({ primaryColor: 'red' }).ok).toBe(false);
+  });
+
+  it('guards OAuth provider lookup and signs/verifies HMAC OAuth state tokens', () => {
+    expect(isSupportedOAuthPlatform('facebook')).toBe(true);
+    expect(isSupportedOAuthPlatform('google_business')).toBe(true);
+    expect(isSupportedOAuthPlatform('toString')).toBe(false);
+    expect(isSupportedOAuthPlatform('__proto__')).toBe(false);
+
+    const now = 1_700_000_000_000;
+    const secret = 'unit-test-secret-key-32-characters!!';
+    const state = createOAuthState('agent-123', 'facebook', { nowMs: now, ttlMs: 60_000, secret });
+
+    expect(verifyOAuthState(state, 'facebook', { nowMs: now + 1_000, secret })).toEqual({
+      ok: true,
+      agentId: 'agent-123',
+      platform: 'facebook',
+    });
+    expect(verifyOAuthState(state, 'linkedin', { nowMs: now + 1_000, secret }).ok).toBe(false);
+    expect(verifyOAuthState(state, 'facebook', { nowMs: now + 120_000, secret }).ok).toBe(false);
+    expect(verifyOAuthState('agent-123:1700000000000', 'facebook', { nowMs: now + 1_000, secret }).ok).toBe(false);
+    expect(verifyOAuthState(`${state}tampered`, 'facebook', { nowMs: now + 1_000, secret }).ok).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parseReminderRuleCreate } from '@/lib/crm/validate';
 import { evaluateReminderRules, type ReminderContactLike } from '@/lib/reminders/rules';
 
 // A6 — reminder rules CRUD + missed counts.
@@ -77,33 +78,26 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let body;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { name, stage, days } = body as {
-    name?: string;
-    stage?: string | null;
-    days?: number;
-  };
-
-  if (!name || typeof name !== 'string' || !name.trim()) {
-    return NextResponse.json({ error: 'name is required' }, { status: 400 });
+  const parsed = parseReminderRuleCreate(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
-  if (days !== undefined && (!Number.isInteger(days) || days < 1)) {
-    return NextResponse.json({ error: 'days must be a positive integer' }, { status: 400 });
-  }
+  const { name, stage, days } = parsed.value;
 
   try {
     const rule = await prisma.reminderRule.create({
       data: {
         agentId: session.agentId,
-        name: name.trim(),
-        stage: stage?.trim() || null,
-        days: days ?? 3,
+        name,
+        stage,
+        days,
       },
     });
     return NextResponse.json({ rule }, { status: 201 });

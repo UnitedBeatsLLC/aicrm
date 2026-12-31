@@ -113,7 +113,7 @@ export const BUILTIN_ROLE_GRANTS: Record<string, RoleGrants> = {
     workflows: ['read', 'create', 'update', 'delete', 'manage'],
     inbox: ['read', 'create', 'update', 'delete'],
     segments: ['read', 'create', 'update', 'delete'],
-    reports: ['read', 'manage'],
+    reports: ['read', 'create', 'update', 'delete', 'manage'],
     settings: ['read', 'update', 'manage'],
     audit: ['read'],
     vault: ['read', 'create', 'update', 'delete'],

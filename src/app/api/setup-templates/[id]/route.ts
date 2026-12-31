@@ -18,27 +18,32 @@ export async function GET(
   }
   const { id } = await params;
 
-  const template = await prisma.setupTemplate.findFirst({
-    where: { id, tenantId },
-    select: { id: true, name: true, description: true, payload: true, createdAt: true, updatedAt: true },
-  });
-  if (!template) {
-    return NextResponse.json({ error: 'Template not found' }, { status: 404 });
-  }
+  try {
+    const template = await prisma.setupTemplate.findFirst({
+      where: { id, tenantId },
+      select: { id: true, name: true, description: true, payload: true, createdAt: true, updatedAt: true },
+    });
+    if (!template) {
+      return NextResponse.json({ error: 'Template not found' }, { status: 404 });
+    }
 
-  const parsed = parseBundle(template.payload);
-  return NextResponse.json({
-    template: {
-      id: template.id,
-      name: template.name,
-      description: template.description,
-      createdAt: template.createdAt,
-      updatedAt: template.updatedAt,
-      summary: parsed.ok ? summarizeBundle(parsed.bundle) : null,
-      invalid: parsed.ok ? null : parsed.error,
-      payload: template.payload,
-    },
-  });
+    const parsed = parseBundle(template.payload);
+    return NextResponse.json({
+      template: {
+        id: template.id,
+        name: template.name,
+        description: template.description,
+        createdAt: template.createdAt,
+        updatedAt: template.updatedAt,
+        summary: parsed.ok ? summarizeBundle(parsed.bundle) : null,
+        invalid: parsed.ok ? null : parsed.error,
+        payload: template.payload,
+      },
+    });
+  } catch (error) {
+    console.error('Error fetching setup template:', error);
+    return NextResponse.json({ error: 'Failed to load template' }, { status: 500 });
+  }
 }
 
 /** DELETE /api/setup-templates/[id] — remove a saved bundle. */
@@ -55,14 +60,19 @@ export async function DELETE(
   }
   const { id } = await params;
 
-  const existing = await prisma.setupTemplate.findFirst({
-    where: { id, tenantId },
-    select: { id: true },
-  });
-  if (!existing) {
-    return NextResponse.json({ error: 'Template not found' }, { status: 404 });
-  }
+  try {
+    const existing = await prisma.setupTemplate.findFirst({
+      where: { id, tenantId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: 'Template not found' }, { status: 404 });
+    }
 
-  await prisma.setupTemplate.delete({ where: { id } });
-  return NextResponse.json({ ok: true });
+    await prisma.setupTemplate.delete({ where: { id: existing.id } });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error('Error deleting setup template:', error);
+    return NextResponse.json({ error: 'Failed to delete template' }, { status: 500 });
+  }
 }

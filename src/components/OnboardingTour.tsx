@@ -15,7 +15,16 @@ import {
   X,
 } from 'lucide-react';
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (url: string): Promise<{ appName?: string | null }> => {
+  const res = await fetch(url);
+  const body = (await res.json().catch(() => null)) as { appName?: string | null; error?: string } | null;
+  if (!res.ok) {
+    // Agent role lacks settings.read (403) — gracefully fall back to default brand name.
+    if (res.status === 403) return { appName: null };
+    throw new Error(body?.error || `Failed to load branding (${res.status})`);
+  }
+  return body ?? {};
+};
 
 interface TourStep {
   title: string;
@@ -65,8 +74,8 @@ const STEPS: TourStep[] = [
   {
     title: 'Help is always on',
     icon: <HelpCircle className="w-7 h-7" />,
-    description: 'The Help Center has searchable FAQs and video guides, and the 24/7 Nexus chat bot is one click away (bottom-right).',
-    bullets: ['Chat for instant answers', 'Videos for guided walkthroughs'],
+    description: 'The Help Center has searchable FAQs and step-by-step walkthroughs, and the built-in Nexus help chat is one click away (bottom-right).',
+    bullets: ['Chat for instant answers', 'Step-by-step guided walkthroughs'],
   },
 ];
 
@@ -78,8 +87,12 @@ export default function OnboardingTour({
   onClose: () => void;
 }) {
   const [step, setStep] = useState(0);
-  const { data: brand } = useSWR('/api/settings/branding', fetcher);
-  const appName: string = brand?.appName?.trim() || 'AiCRM';
+  const { data: brand } = useSWR('/api/settings/branding', fetcher, {
+    shouldRetryOnError: false,
+    revalidateOnFocus: false,
+  });
+  const appName: string =
+    typeof brand?.appName === 'string' && brand.appName.trim() ? brand.appName.trim() : 'AiCRM';
 
   // Reset to the first step whenever the tour is closed, so the next
   // open always starts from the beginning.
@@ -110,12 +123,17 @@ export default function OnboardingTour({
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={close} />
-      <div className="relative w-full max-w-lg bg-surface border border-gray-200 rounded-2xl shadow-2xl p-8">
+      <div className="absolute inset-0 bg-black/50" aria-hidden="true" onClick={close} />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onboarding-tour-title"
+        className="relative w-full max-w-lg bg-surface border border-gray-200 rounded-2xl shadow-2xl p-8"
+      >
         <button
           type="button"
           onClick={close}
-          className="absolute top-4 right-4 p-1 text-gray-400 hover:text-gray-600"
+          className="absolute top-4 right-4 p-1 text-gray-400 hover:text-gray-600 cursor-pointer"
           title="Close tour"
           aria-label="Close tour"
         >
@@ -130,7 +148,7 @@ export default function OnboardingTour({
             <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">
               Step {step + 1} of {STEPS.length}
             </p>
-            <h3 className="text-xl font-bold text-gray-900">{displayTitle}</h3>
+            <h3 id="onboarding-tour-title" className="text-xl font-bold text-gray-900">{displayTitle}</h3>
           </div>
         </div>
 

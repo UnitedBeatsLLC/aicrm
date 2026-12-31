@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
+import { isPlainObject } from '@/lib/crm/validate';
 
 // Loose hostname check: labels of alnum/hyphen, at least one dot, TLD 2+ chars.
 // Deliberately not a full RFC 1035 parser — this records intent, not DNS truth.
@@ -21,18 +22,23 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { id: true, name: true, domain: true },
-  });
-  if (!tenant) {
-    return NextResponse.json({ error: 'Tenant not found' }, { status: 404 });
-  }
+  try {
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { id: true, name: true, domain: true },
+    });
+    if (!tenant) {
+      return NextResponse.json({ error: 'Tenant not found' }, { status: 404 });
+    }
 
-  return NextResponse.json({
-    domain: tenant.domain,
-    tenantName: tenant.name,
-  });
+    return NextResponse.json({
+      domain: tenant.domain,
+      tenantName: tenant.name,
+    });
+  } catch (error) {
+    console.error('Error fetching tenant domain:', error);
+    return NextResponse.json({ error: 'Failed to load domain settings' }, { status: 500 });
+  }
 }
 
 /** PATCH /api/settings/domain — set or clear the tenant's custom domain. */
@@ -45,26 +51,35 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  let body;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { domain } = body as { domain?: string | null };
+  if (!isPlainObject(body)) {
+    return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+  }
+
+  const { domain } = body;
   if (domain === undefined) {
     return NextResponse.json({ error: 'domain is required (null to clear)' }, { status: 400 });
   }
 
   // null / empty string clears the mapping.
   if (domain === null || (typeof domain === 'string' && !domain.trim())) {
-    const tenant = await prisma.tenant.update({
-      where: { id: tenantId },
-      data: { domain: null },
-      select: { id: true, name: true, domain: true },
-    });
-    return NextResponse.json({ domain: tenant.domain, tenantName: tenant.name });
+    try {
+      const tenant = await prisma.tenant.update({
+        where: { id: tenantId },
+        data: { domain: null },
+        select: { id: true, name: true, domain: true },
+      });
+      return NextResponse.json({ domain: tenant.domain, tenantName: tenant.name });
+    } catch (error) {
+      console.error('Error clearing tenant domain:', error);
+      return NextResponse.json({ error: 'Failed to update domain' }, { status: 500 });
+    }
   }
 
   if (typeof domain !== 'string') {

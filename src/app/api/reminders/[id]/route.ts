@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parseReminderRulePatch } from '@/lib/crm/validate';
 
 export async function PATCH(
   request: NextRequest,
@@ -19,41 +20,28 @@ export async function PATCH(
 
   const { id } = await params;
 
-  let body;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { name, stage, days } = body as {
-    name?: string;
-    stage?: string | null;
-    days?: number;
-  };
-
-  if (name !== undefined && (!name || typeof name !== 'string' || !name.trim())) {
-    return NextResponse.json({ error: 'name must be a non-empty string' }, { status: 400 });
+  const parsed = parseReminderRulePatch(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
-  if (days !== undefined && (!Number.isInteger(days) || days < 1)) {
-    return NextResponse.json({ error: 'days must be a positive integer' }, { status: 400 });
-  }
-
-  const existing = await prisma.reminderRule.findFirst({
-    where: { id, agentId: session.agentId },
-    select: { id: true },
-  });
-  if (!existing) {
-    return NextResponse.json({ error: 'Reminder rule not found' }, { status: 404 });
-  }
-
-  const data: Record<string, unknown> = {};
-  if (name !== undefined) data.name = name.trim();
-  if (stage !== undefined) data.stage = stage?.trim() || null;
-  if (days !== undefined) data.days = days;
 
   try {
-    const rule = await prisma.reminderRule.update({ where: { id }, data });
+    const existing = await prisma.reminderRule.findFirst({
+      where: { id, agentId: session.agentId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: 'Reminder rule not found' }, { status: 404 });
+    }
+
+    const rule = await prisma.reminderRule.update({ where: { id: existing.id }, data: parsed.value });
     return NextResponse.json({ rule });
   } catch (error) {
     console.error('Error updating reminder rule:', error);
@@ -62,7 +50,7 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requirePermission('tasks', 'delete');
@@ -78,16 +66,16 @@ export async function DELETE(
 
   const { id } = await params;
 
-  const existing = await prisma.reminderRule.findFirst({
-    where: { id, agentId: session.agentId },
-    select: { id: true },
-  });
-  if (!existing) {
-    return NextResponse.json({ error: 'Reminder rule not found' }, { status: 404 });
-  }
-
   try {
-    await prisma.reminderRule.delete({ where: { id } });
+    const existing = await prisma.reminderRule.findFirst({
+      where: { id, agentId: session.agentId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: 'Reminder rule not found' }, { status: 404 });
+    }
+
+    await prisma.reminderRule.delete({ where: { id: existing.id } });
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error deleting reminder rule:', error);

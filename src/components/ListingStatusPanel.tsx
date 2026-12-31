@@ -2,10 +2,30 @@
 
 import React, { useState } from 'react';
 import useSWR from 'swr';
-import { Loader2, RefreshCw, History, Building2 } from 'lucide-react';
+import { Loader2, RefreshCw, History, Building2, AlertCircle } from 'lucide-react';
 import { LISTING_STATUS_META, listingStatusMeta } from '@/lib/listing-status';
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+const fetcher = async (
+  url: string
+): Promise<{
+  log?: LogEntry[];
+  totalListings?: number;
+  listings?: Listing[];
+  byStatus?: { status: string; count: number }[];
+}> => {
+  const res = await fetch(url);
+  const body = (await res.json().catch(() => null)) as {
+    log?: LogEntry[];
+    totalListings?: number;
+    listings?: Listing[];
+    byStatus?: { status: string; count: number }[];
+    error?: string;
+  } | null;
+  if (!res.ok) {
+    throw new Error(body?.error || `Failed to load listing status (${res.status})`);
+  }
+  return body ?? {};
+};
 
 interface LogEntry {
   id: string;
@@ -26,37 +46,41 @@ interface Listing {
 }
 
 export default function ListingStatusPanel() {
-  const { data, isLoading, mutate } = useSWR<{
-    log: LogEntry[];
-    totalListings: number;
-    listings: Listing[];
-    byStatus: { status: string; count: number }[];
+  const { data, error, isLoading, mutate } = useSWR<{
+    log?: LogEntry[];
+    totalListings?: number;
+    listings?: Listing[];
+    byStatus?: { status: string; count: number }[];
   }>('/api/listings/sync', fetcher);
 
   const [listingId, setListingId] = useState('');
   const [newStatus, setNewStatus] = useState('active');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const listings = data?.listings ?? [];
-  const log = data?.log ?? [];
+  const listings = Array.isArray(data?.listings) ? data.listings : [];
+  const log = Array.isArray(data?.log) ? data.log : [];
 
   async function applyManual() {
     if (!listingId) return;
     setBusy(true);
-    setMessage(null);
+    setFeedback(null);
     try {
       const res = await fetch('/api/listings/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ propertyId: listingId, status: newStatus, source: 'manual' }),
       });
-      const result = await res.json();
-      setMessage(result.message || 'Updated');
+      const result = (await res.json().catch(() => null)) as { message?: string; error?: string } | null;
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: result?.error || `Update failed (${res.status})` });
+        return;
+      }
+      setFeedback({ type: 'success', text: result?.message || 'Listing status updated.' });
       setListingId('');
-      mutate();
+      void mutate();
     } catch {
-      setMessage('Update failed');
+      setFeedback({ type: 'error', text: 'Update failed — network error.' });
     } finally {
       setBusy(false);
     }
@@ -64,18 +88,29 @@ export default function ListingStatusPanel() {
 
   async function syncAll() {
     setBusy(true);
-    setMessage(null);
+    setFeedback(null);
     try {
       const res = await fetch('/api/listings/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ syncAll: true }),
       });
-      const result = await res.json();
-      setMessage(`Checked ${result.checked ?? 0} listing(s) · ${result.changed ?? 0} changed`);
-      mutate();
+      const result = (await res.json().catch(() => null)) as {
+        checked?: number;
+        changed?: number;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: result?.error || `Sync failed (${res.status})` });
+        return;
+      }
+      setFeedback({
+        type: 'success',
+        text: `Checked ${result?.checked ?? 0} listing(s) · ${result?.changed ?? 0} changed`,
+      });
+      void mutate();
     } catch {
-      setMessage('Sync failed');
+      setFeedback({ type: 'error', text: 'Sync failed — network error.' });
     } finally {
       setBusy(false);
     }
@@ -96,15 +131,41 @@ export default function ListingStatusPanel() {
           type="button"
           onClick={syncAll}
           disabled={busy || isLoading}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition"
+          title={busy ? 'Sync in progress' : 'Sync all listings from provider'}
+          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition cursor-pointer"
         >
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
           Sync all listings
         </button>
       </div>
 
-      {message && (
-        <div className="px-3 py-2 rounded-lg bg-blue-50 text-blue-700 text-sm">{message}</div>
+      {error && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700 flex items-center justify-between gap-3">
+          <span className="flex items-center gap-1.5">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            {error instanceof Error ? error.message : 'Failed to load listing status.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => void mutate()}
+            className="rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium hover:bg-red-100 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {feedback && (
+        <div
+          role={feedback.type === 'error' ? 'alert' : 'status'}
+          className={`px-3 py-2 rounded-lg text-sm border ${
+            feedback.type === 'error'
+              ? 'bg-red-50 text-red-700 border-red-200'
+              : 'bg-blue-50 text-blue-700 border-blue-200'
+          }`}
+        >
+          {feedback.text}
+        </div>
       )}
 
       {/* Status breakdown */}
@@ -113,7 +174,7 @@ export default function ListingStatusPanel() {
           <p className="text-sm text-gray-500">Total listings</p>
           <p className="text-2xl font-bold text-gray-900">{data?.totalListings ?? 0}</p>
         </div>
-        {(data?.byStatus ?? []).map((s) => {
+        {(Array.isArray(data?.byStatus) ? data.byStatus : []).map((s) => {
           const meta = listingStatusMeta(s.status);
           return (
             <div key={s.status} className="bg-surface border border-gray-200 rounded-xl p-4">
@@ -132,6 +193,7 @@ export default function ListingStatusPanel() {
         <h3 className="text-sm font-semibold text-gray-900 mb-3">Manual status update</h3>
         <div className="flex flex-col sm:flex-row gap-2">
           <select
+            aria-label="Select a listing to update status"
             value={listingId}
             onChange={(e) => setListingId(e.target.value)}
             className="flex-1 px-3 py-2 bg-surface text-gray-900 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
@@ -139,11 +201,12 @@ export default function ListingStatusPanel() {
             <option value="">Select a listing…</option>
             {listings.map((l) => (
               <option key={l.id} value={l.id}>
-                {l.address}{l.mlsNumber ? ` · MLS ${l.mlsNumber}` : ''} ({l.status})
+                {l.address}{l.mlsNumber ? ` · MLS ${l.mlsNumber}` : ''} ({listingStatusMeta(l.status).label})
               </option>
             ))}
           </select>
           <select
+            aria-label="Select new listing status"
             value={newStatus}
             onChange={(e) => setNewStatus(e.target.value)}
             className="px-3 py-2 bg-surface text-gray-900 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
@@ -158,7 +221,8 @@ export default function ListingStatusPanel() {
             type="button"
             onClick={applyManual}
             disabled={busy || !listingId}
-            className="px-3 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition"
+            title={!listingId ? 'Select a listing first' : 'Apply status update'}
+            className="px-3 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition cursor-pointer"
           >
             Apply
           </button>
@@ -194,7 +258,10 @@ export default function ListingStatusPanel() {
                   </p>
                 </div>
                 <span className="text-xs text-gray-400 shrink-0">
-                  {new Date(entry.createdAt).toLocaleString()}
+                  {(() => {
+                    const d = new Date(entry.createdAt);
+                    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString();
+                  })()}
                 </span>
               </li>
             ))}

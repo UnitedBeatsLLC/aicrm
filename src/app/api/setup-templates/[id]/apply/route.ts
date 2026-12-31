@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { parseBundle, summarizeBundle, type SetupBundle } from '@/lib/provisioning/bundle';
+import { parseBrandingSettingsStrict } from '@/lib/crm/validate';
 
 type ApplyCounts = {
   settingsApplied: boolean;
@@ -43,42 +45,49 @@ export async function POST(
   }
   const { id } = await params;
 
-  const template = await prisma.setupTemplate.findFirst({
-    where: { id, tenantId },
-    select: { id: true, payload: true },
-  });
-  if (!template) {
-    return NextResponse.json({ error: 'Template not found' }, { status: 404 });
-  }
-
-  const parsed = parseBundle(template.payload);
-  if (!parsed.ok) {
-    return NextResponse.json({ error: 'Stored bundle is invalid: ' + parsed.error }, { status: 422 });
-  }
-  const bundle: SetupBundle = parsed.bundle;
-  const summary = summarizeBundle(bundle);
-
-  const counts: ApplyCounts = {
-    settingsApplied: false,
-    pipelinesCreated: 0,
-    pipelinesSkipped: 0,
-    workflowsCreated: 0,
-    workflowsSkipped: 0,
-    funnelsCreated: 0,
-    funnelsSkipped: 0,
-    pagesCreated: 0,
-  };
-
   try {
+    const template = await prisma.setupTemplate.findFirst({
+      where: { id, tenantId },
+      select: { id: true, payload: true },
+    });
+    if (!template) {
+      return NextResponse.json({ error: 'Template not found' }, { status: 404 });
+    }
+
+    const parsed = parseBundle(template.payload);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: 'Stored bundle is invalid: ' + parsed.error }, { status: 422 });
+    }
+    const bundle: SetupBundle = parsed.bundle;
+    const summary = summarizeBundle(bundle);
+
+    const counts: ApplyCounts = {
+      settingsApplied: false,
+      pipelinesCreated: 0,
+      pipelinesSkipped: 0,
+      workflowsCreated: 0,
+      workflowsSkipped: 0,
+      funnelsCreated: 0,
+      funnelsSkipped: 0,
+      pagesCreated: 0,
+    };
+
     // --- Settings (branding only). Domain is @unique and rolePermissions are
     // security-sensitive — neither is ever written by an apply.
     if (summary.hasSettings) {
+      const strictSettings = parseBrandingSettingsStrict(bundle.settings);
+      if (!strictSettings.ok) {
+        return NextResponse.json(
+          { error: `Stored bundle settings are invalid: ${strictSettings.error}` },
+          { status: 422 }
+        );
+      }
       await prisma.tenant.update({
         where: { id: tenantId },
         data: {
-          appName: bundle.settings.appName,
-          logoUrl: bundle.settings.logoUrl,
-          primaryColor: bundle.settings.primaryColor,
+          appName: strictSettings.value.appName,
+          logoUrl: strictSettings.value.logoUrl,
+          primaryColor: strictSettings.value.primaryColor,
         },
       });
       counts.settingsApplied = true;
@@ -128,10 +137,16 @@ export async function POST(
           description: w.description,
           isActive: false, // copy is inert until the operator turns it on
           triggers: {
-            create: w.triggers.map((t) => ({ type: t.type, config: (t.config ?? undefined) as object | undefined })),
+            create: w.triggers.map((t) => ({
+              type: t.type,
+              config: (t.config ?? undefined) as Prisma.InputJsonValue | undefined,
+            })),
           },
           actions: {
-            create: w.actions.map((a) => ({ type: a.type, config: (a.config ?? undefined) as object | undefined })),
+            create: w.actions.map((a) => ({
+              type: a.type,
+              config: (a.config ?? undefined) as Prisma.InputJsonValue | undefined,
+            })),
           },
         },
       });
@@ -157,7 +172,7 @@ export async function POST(
             create: f.pages.map((p) => ({
               name: p.name,
               slug: p.slug,
-              content: (p.content ?? undefined) as object | undefined,
+              content: (p.content ?? undefined) as Prisma.InputJsonValue | undefined,
               published: false, // copy stays unpublished until reviewed
             })),
           },

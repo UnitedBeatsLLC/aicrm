@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { parseBundle, summarizeBundle, type SetupBundle } from '@/lib/provisioning/bundle';
+import { parseSetupTemplateCreate } from '@/lib/crm/validate';
 
 /** Capture the session tenant's current setup as a portable bundle. */
 async function snapshotBundle(tenantId: string, brokerageId: string): Promise<SetupBundle> {
@@ -69,33 +71,38 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const templates = await prisma.setupTemplate.findMany({
-    where: { tenantId },
-    orderBy: { createdAt: 'desc' },
-    select: {
-      id: true,
-      name: true,
-      description: true,
-      payload: true,
-      createdAt: true,
-      updatedAt: true,
-    },
-  });
+  try {
+    const templates = await prisma.setupTemplate.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        payload: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
 
-  return NextResponse.json({
-    templates: templates.map((t) => {
-      const parsed = parseBundle(t.payload);
-      return {
-        id: t.id,
-        name: t.name,
-        description: t.description,
-        createdAt: t.createdAt,
-        updatedAt: t.updatedAt,
-        summary: parsed.ok ? summarizeBundle(parsed.bundle) : null,
-        invalid: parsed.ok ? null : parsed.error,
-      };
-    }),
-  });
+    return NextResponse.json({
+      templates: templates.map((t) => {
+        const parsed = parseBundle(t.payload);
+        return {
+          id: t.id,
+          name: t.name,
+          description: t.description,
+          createdAt: t.createdAt,
+          updatedAt: t.updatedAt,
+          summary: parsed.ok ? summarizeBundle(parsed.bundle) : null,
+          invalid: parsed.ok ? null : parsed.error,
+        };
+      }),
+    });
+  } catch (error) {
+    console.error('Error listing setup templates:', error);
+    return NextResponse.json({ error: 'Failed to load setup templates' }, { status: 500 });
+  }
 }
 
 /**
@@ -113,58 +120,56 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  let body;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { name, description, mode, payload } = body as {
-    name?: string;
-    description?: string | null;
-    mode?: string;
-    payload?: unknown;
-  };
-
-  if (!name || typeof name !== 'string' || !name.trim()) {
-    return NextResponse.json({ error: 'name is required' }, { status: 400 });
+  const parsedBody = parseSetupTemplateCreate(body);
+  if (!parsedBody.ok) {
+    return NextResponse.json({ error: parsedBody.error }, { status: 400 });
   }
+  const { name, description, mode, payload } = parsedBody.value;
 
-  let bundle: SetupBundle;
-  if (mode === 'snapshot') {
-    bundle = await snapshotBundle(tenantId, session.brokerageId);
-  } else if (payload !== undefined) {
-    const parsed = parseBundle(payload);
-    if (!parsed.ok) {
-      return NextResponse.json({ error: parsed.error }, { status: 400 });
+  try {
+    let bundle: SetupBundle;
+    if (mode === 'snapshot') {
+      bundle = await snapshotBundle(tenantId, session.brokerageId);
+    } else {
+      const parsed = parseBundle(payload);
+      if (!parsed.ok) {
+        return NextResponse.json({ error: parsed.error }, { status: 400 });
+      }
+      bundle = parsed.bundle;
     }
-    bundle = parsed.bundle;
-  } else {
-    return NextResponse.json({ error: 'supply mode: "snapshot" or a payload object' }, { status: 400 });
-  }
 
-  const template = await prisma.setupTemplate.create({
-    data: {
-      tenantId,
-      name: name.trim(),
-      description: typeof description === 'string' && description.trim() ? description.trim() : null,
-      payload: bundle as object,
-    },
-    select: { id: true, name: true, description: true, payload: true, createdAt: true, updatedAt: true },
-  });
-
-  return NextResponse.json(
-    {
-      template: {
-        id: template.id,
-        name: template.name,
-        description: template.description,
-        createdAt: template.createdAt,
-        updatedAt: template.updatedAt,
-        summary: summarizeBundle(bundle),
+    const template = await prisma.setupTemplate.create({
+      data: {
+        tenantId,
+        name,
+        description,
+        payload: bundle as unknown as Prisma.InputJsonValue,
       },
-    },
-    { status: 201 }
-  );
+      select: { id: true, name: true, description: true, payload: true, createdAt: true, updatedAt: true },
+    });
+
+    return NextResponse.json(
+      {
+        template: {
+          id: template.id,
+          name: template.name,
+          description: template.description,
+          createdAt: template.createdAt,
+          updatedAt: template.updatedAt,
+          summary: summarizeBundle(bundle),
+        },
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    console.error('Error creating setup template:', error);
+    return NextResponse.json({ error: 'Failed to save setup template' }, { status: 500 });
+  }
 }

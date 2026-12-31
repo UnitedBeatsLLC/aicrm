@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parseMailTemplateCreate } from '@/lib/crm/validate';
 
 // M6 — direct mail templates. Ownership is `agentId` (same as ReminderRule/SavedReport).
 // `session.agentId` is optional; guarded explicitly so Prisma never drops the filter.
@@ -35,38 +36,27 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'A session with an agent is required' }, { status: 401 });
   }
 
-  let body;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { name, kind, subject, body: mailBody } = body as {
-    name?: string;
-    kind?: string;
-    subject?: string | null;
-    body?: string;
-  };
-
-  if (!name || typeof name !== 'string' || !name.trim()) {
-    return NextResponse.json({ error: 'name is required' }, { status: 400 });
+  const parsed = parseMailTemplateCreate(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
-  if (!mailBody || typeof mailBody !== 'string' || !mailBody.trim()) {
-    return NextResponse.json({ error: 'body is required' }, { status: 400 });
-  }
-  if (kind !== undefined && !['letter', 'postcard'].includes(kind)) {
-    return NextResponse.json({ error: 'kind must be letter or postcard' }, { status: 400 });
-  }
+  const { name, kind, subject, body: mailBody } = parsed.value;
 
   try {
     const template = await prisma.mailTemplate.create({
       data: {
         agentId: session.agentId,
-        name: name.trim(),
-        kind: kind ?? 'letter',
-        subject: subject?.trim() || null,
-        body: mailBody.trim(),
+        name,
+        kind,
+        subject,
+        body: mailBody,
       },
     });
     return NextResponse.json({ template }, { status: 201 });

@@ -3,22 +3,49 @@
 import React, { useState } from 'react';
 import useSWR from 'swr';
 import { BookOpen, ExternalLink, Sparkles, Terminal, Zap, Globe, Code2, Server } from 'lucide-react';
+import { withBasePath } from '@/lib/base-path';
 
-const kernelFetcher = (url: string) => fetch(url).then((r) => r.json());
+const kernelFetcher = async (
+  url: string
+): Promise<{
+  connected?: boolean;
+  url?: string;
+  health?: { version?: string; uptimeSec?: number; service?: string };
+}> => {
+  const res = await fetch(url);
+  const body = (await res.json().catch(() => null)) as {
+    connected?: boolean;
+    url?: string;
+    health?: { version?: string; uptimeSec?: number; service?: string };
+    error?: string;
+  } | null;
+  if (!res.ok) {
+    throw new Error(body?.error || `Kernel status unavailable (${res.status})`);
+  }
+  return body ?? {};
+};
 
 export default function HyperNexusGuide() {
   const [open, setOpen] = useState(false);
   const { data: kernel } = useSWR<{
-    connected: boolean;
-    url: string;
+    connected?: boolean;
+    url?: string;
     health?: { version?: string; uptimeSec?: number; service?: string };
-  }>('/api/hypernexus/kernel', kernelFetcher, { refreshInterval: 30000 });
+  }>('/api/hypernexus/kernel', kernelFetcher, { refreshInterval: 30000, shouldRetryOnError: false });
+
+  const mcpEndpoint =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${withBasePath('/api/mcp')}`
+      : `http://localhost:3001${withBasePath('/api/mcp')}`;
 
   return (
     <div className="bg-gradient-to-br from-purple-50 to-blue-50 border border-purple-200 rounded-xl overflow-hidden">
       <button
+        type="button"
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between px-5 py-4"
+        aria-expanded={open}
+        aria-controls="hypernexus-guide-content"
+        className="w-full flex items-center justify-between px-5 py-4 cursor-pointer"
       >
         <div className="flex items-center gap-2">
           <BookOpen className="w-5 h-5 text-purple-600" />
@@ -46,7 +73,7 @@ export default function HyperNexusGuide() {
       </button>
 
       {open && (
-        <div className="px-5 pb-5 space-y-5 text-sm text-gray-700">
+        <div id="hypernexus-guide-content" className="px-5 pb-5 space-y-5 text-sm text-gray-700">
           {/* What it is */}
           <div>
             <h4 className="font-semibold text-gray-900 mb-1 flex items-center gap-1">
@@ -107,7 +134,7 @@ export default function HyperNexusGuide() {
 
             <div className="mt-3 bg-zinc-900 rounded-lg p-3 font-mono text-xs text-zinc-200 space-y-1">
               <p className="text-zinc-500"># MCP endpoint</p>
-              <p>POST http://localhost:3001/api/mcp</p>
+              <p className="break-all">POST {mcpEndpoint}</p>
               <p className="text-zinc-500"># Auth header (set MCP_TOKEN in .env)</p>
               <p>Authorization: Bearer your-mcp-token</p>
             </div>

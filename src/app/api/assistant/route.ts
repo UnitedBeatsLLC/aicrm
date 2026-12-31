@@ -59,26 +59,45 @@ export async function POST(request: NextRequest) {
 
   if (auth instanceof NextResponse) return auth;
 
+  const brokerageId = auth.session.brokerageId;
 
-  const body = await request.json().catch(() => ({}));
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+  }
+  const payload = body as Record<string, unknown>;
 
   try {
-    // Same reasoning as the GET handler above: `new URL()` throws on malformed input,
-    // so it belongs inside the guard where a throw becomes a clean 4xx rather than an
-    // unhandled 500 escaping the route.
     const action = new URL(request.url).searchParams.get('action') || 'cma';
 
     switch (action) {
-      case 'cma':
-        if (!body.propertyId) {
+      case 'cma': {
+        const propertyId = typeof payload.propertyId === 'string' ? payload.propertyId.trim() : '';
+        if (!propertyId) {
           return NextResponse.json({ error: 'propertyId required' }, { status: 400 });
         }
-        return NextResponse.json({ result: await generateCMA(body.propertyId) });
-      case 'enrich':
-        if (!body.contactId) {
+        const result = await generateCMA(propertyId, brokerageId);
+        if (!result) {
+          return NextResponse.json({ error: 'Property not found' }, { status: 404 });
+        }
+        return NextResponse.json({ result });
+      }
+      case 'enrich': {
+        const contactId = typeof payload.contactId === 'string' ? payload.contactId.trim() : '';
+        if (!contactId) {
           return NextResponse.json({ error: 'contactId required' }, { status: 400 });
         }
-        return NextResponse.json({ result: await enrichLead(body.contactId) });
+        const result = await enrichLead(contactId, brokerageId);
+        if (!result) {
+          return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
+        }
+        return NextResponse.json({ result });
+      }
       default:
         return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
     }

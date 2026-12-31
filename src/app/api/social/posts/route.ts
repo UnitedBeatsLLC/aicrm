@@ -3,26 +3,32 @@ import { generateAgenticContent } from "@/lib/agents/contentCreator";
 import prisma from "@/lib/db/prisma";
 import { tenantForRequest, tenantErrorStatus } from "@/lib/auth/tenant";
 import { requirePermission } from "@/lib/auth/session-guard";
+import { parseSocialPostCreate } from "@/lib/crm/validate";
+
+const SAFE_SOCIAL_ACCOUNT_SELECT = {
+  id: true,
+  platform: true,
+  profileName: true,
+} as const;
 
 export async function POST(req: Request) {
   try {
     const guard = await requirePermission("campaigns", "create");
     if (guard instanceof NextResponse) return guard;
 
-    let parsed;
+    let parsed: unknown;
     try {
       parsed = await req.json();
     } catch {
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { tenantId: requestedTenant, topic, platforms, content, scheduledAt } = parsed;
-
-    if (!platforms || platforms.length === 0) {
-      return NextResponse.json({ error: "platforms are required" }, { status: 400 });
+    const body = parseSocialPostCreate(parsed);
+    if (!body.ok) {
+      return NextResponse.json({ error: body.error }, { status: 400 });
     }
-    if (!topic && !content) {
-      return NextResponse.json({ error: "topic or content is required" }, { status: 400 });
-    }
+    const rawTenant = (parsed as Record<string, unknown>).tenantId;
+    const requestedTenant = typeof rawTenant === 'string' ? rawTenant : undefined;
+    const { platforms, topic, content, scheduledAt: scheduledWhen } = body.value;
 
     // SECURITY: this used to generate + file posts against any tenantId supplied in
     // the body (cross-tenant write). Tenant is session-derived now.
@@ -39,21 +45,10 @@ export async function POST(req: Request) {
     // files the post as SCHEDULED instead of DRAFT.
     let postContent: string;
     if (content) {
-      if (typeof content !== "string" || !content.trim()) {
-        return NextResponse.json({ error: "content must be a non-empty string" }, { status: 400 });
-      }
-      postContent = content.trim();
+      postContent = content;
     } else {
       // Call the Agentic Content Creator loop
-      postContent = await generateAgenticContent(topic);
-    }
-
-    let scheduledWhen: Date | null = null;
-    if (scheduledAt) {
-      scheduledWhen = new Date(scheduledAt);
-      if (Number.isNaN(scheduledWhen.getTime())) {
-        return NextResponse.json({ error: "Invalid scheduledAt" }, { status: 400 });
-      }
+      postContent = await generateAgenticContent(topic!);
     }
 
     const posts = [];
@@ -61,6 +56,7 @@ export async function POST(req: Request) {
       // Find the account for this platform
       const account = await prisma.socialAccount.findFirst({
         where: { tenantId, platform },
+        select: { id: true },
       });
 
       if (account) {
@@ -71,6 +67,9 @@ export async function POST(req: Request) {
             content: postContent,
             scheduledAt: scheduledWhen,
             status: scheduledWhen ? "SCHEDULED" : "DRAFT",
+          },
+          include: {
+            socialAccount: { select: SAFE_SOCIAL_ACCOUNT_SELECT },
           },
         });
         posts.push(post);
@@ -108,7 +107,7 @@ export async function GET(req: Request) {
         }
       },
       include: {
-        socialAccount: true,
+        socialAccount: { select: SAFE_SOCIAL_ACCOUNT_SELECT },
       },
       orderBy: { createdAt: "desc" },
     });

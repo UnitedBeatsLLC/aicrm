@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Shield, Server, Zap, Brain, Check, X, Key, Info } from 'lucide-react';
+import { Shield, Server, Zap, Brain, Check, X, Key, Info, Loader2 } from 'lucide-react';
 
 type ProviderKey =
     | 'OpenAI' | 'Google Gemini' | 'Anthropic' | 'DeepSeek' | 'Qwen' | 'Xiaomi'
@@ -61,38 +61,72 @@ export default function ModelManager() {
     const [activeProvider, setActiveProvider] = useState<ProviderKey | null>(null);
     const [apiKeyInput, setApiKeyInput] = useState('');
     const [isSaving, setIsSaving] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [reloadKey, setReloadKey] = useState(0);
+    const [confirmDisconnect, setConfirmDisconnect] = useState<ProviderKey | null>(null);
+    const [disconnectingProvider, setDisconnectingProvider] = useState<ProviderKey | null>(null);
+    const [banner, setBanner] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
     const [message, setMessage] = useState<{ text: string, type: 'success' | 'error' } | null>(null);
 
     // Fetch configured providers on load
     useEffect(() => {
+        let cancelled = false;
         const fetchConfiguredKeys = async () => {
+            setIsLoading(true);
+            setLoadError(null);
             try {
                 const response = await fetch('/api/vault');
-                if (response.ok) {
-                    const data = await response.json();
-                    const configuredList = data.configuredProviders.map((p: { provider: string }) => p.provider);
-
-                    setProviders(prev => prev.map(p => ({
-                        ...p,
-                        isConfigured: configuredList.includes(p.provider)
-                    })));
+                const data = (await response.json().catch(() => null)) as {
+                    configuredProviders?: { provider: string }[];
+                    error?: string;
+                } | null;
+                if (!response.ok) {
+                    throw new Error(data?.error || `Failed to load configured providers (${response.status})`);
                 }
+                if (cancelled) return;
+                const configuredList = Array.isArray(data?.configuredProviders)
+                    ? data.configuredProviders.map((p) => p.provider)
+                    : [];
+
+                setProviders(prev => prev.map(p => ({
+                    ...p,
+                    isConfigured: configuredList.includes(p.provider)
+                })));
             } catch (error) {
-                console.error("Failed to load configured providers", error);
+                if (!cancelled) {
+                    setLoadError(error instanceof Error ? error.message : 'Failed to load configured providers.');
+                }
+            } finally {
+                if (!cancelled) setIsLoading(false);
             }
         };
-        fetchConfiguredKeys();
-    }, []);
+        void fetchConfiguredKeys();
+        return () => {
+            cancelled = true;
+        };
+    }, [reloadKey]);
+
+    useEffect(() => {
+        if (!activeProvider) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && !isSaving) setActiveProvider(null);
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [activeProvider, isSaving]);
 
     const handleConnect = (provider: ProviderKey) => {
         setActiveProvider(provider);
         setApiKeyInput('');
         setMessage(null);
+        setBanner(null);
+        setConfirmDisconnect(null);
     };
 
     const handleSaveKey = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!activeProvider || (!apiKeyInput && !providers.find(p => p.provider === activeProvider)?.isLocal)) return;
+        if (!activeProvider || (!apiKeyInput.trim() && !providers.find(p => p.provider === activeProvider)?.isLocal)) return;
 
         setIsSaving(true);
         setMessage(null);
@@ -101,7 +135,7 @@ export default function ModelManager() {
             // For local orchestrators, we might just toggle them on without a key
             const payload = {
                 provider: activeProvider,
-                key: apiKeyInput || 'local-enabled-no-key-required'
+                key: apiKeyInput.trim() || 'local-enabled-no-key-required'
             };
 
             const response = await fetch('/api/vault', {
@@ -110,16 +144,16 @@ export default function ModelManager() {
                 body: JSON.stringify(payload)
             });
 
+            const body = (await response.json().catch(() => null)) as { error?: string } | null;
             if (response.ok) {
                 setProviders(prev => prev.map(p =>
                     p.provider === activeProvider ? { ...p, isConfigured: true } : p
                 ));
                 const label = providers.find(p => p.provider === activeProvider)?.label ?? activeProvider;
                 setMessage({ text: `Successfully connected to ${label}`, type: 'success' });
-                setTimeout(() => setActiveProvider(null), 2000);
+                setTimeout(() => setActiveProvider(null), 1500);
             } else {
-                const error = await response.json();
-                setMessage({ text: error.error || 'Failed to save key', type: 'error' });
+                setMessage({ text: body?.error || `Failed to save key (${response.status})`, type: 'error' });
             }
         } catch {
             setMessage({ text: 'An unexpected error occurred', type: 'error' });
@@ -129,20 +163,29 @@ export default function ModelManager() {
     };
 
     const handleDisconnect = async (provider: ProviderKey) => {
+        setDisconnectingProvider(provider);
+        setBanner(null);
         try {
-            const response = await fetch(`/api/vault?provider=${provider}`, {
+            const response = await fetch(`/api/vault?provider=${encodeURIComponent(provider)}`, {
                 method: 'DELETE'
             });
-
+            const body = (await response.json().catch(() => null)) as { error?: string } | null;
             if (response.ok) {
                 setProviders(prev => prev.map(p =>
                     p.provider === provider ? { ...p, isConfigured: false } : p
                 ));
+                setConfirmDisconnect(null);
+                const label = providers.find(p => p.provider === provider)?.label ?? provider;
+                setBanner({ text: `Disconnected ${label}.`, type: 'success' });
+            } else {
+                setBanner({ text: body?.error || `Failed to disconnect (${response.status})`, type: 'error' });
             }
-        } catch (error) {
-             console.error("Failed to disconnect", error);
+        } catch {
+            setBanner({ text: 'Network error while disconnecting provider.', type: 'error' });
+        } finally {
+            setDisconnectingProvider(null);
         }
-    }
+    };
 
     return (
         <div className="max-w-6xl mx-auto p-6 space-y-8 text-gray-800">
@@ -157,6 +200,40 @@ export default function ModelManager() {
                     Your keys are kept strictly server-side in a secure, encrypted PostgreSQL vault and are never exposed to the frontend or saved in version control.
                 </p>
             </div>
+
+            {loadError && (
+                <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 flex items-center justify-between gap-3 text-sm text-red-700">
+                    <span>{loadError}</span>
+                    <button
+                        type="button"
+                        onClick={() => setReloadKey((k) => k + 1)}
+                        className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-red-100 cursor-pointer"
+                    >
+                        Retry
+                    </button>
+                </div>
+            )}
+
+            {banner && (
+                <div
+                    role={banner.type === 'error' ? 'alert' : 'status'}
+                    className={`rounded-xl border p-3 text-sm flex items-center justify-between gap-2 ${
+                        banner.type === 'error'
+                            ? 'bg-red-50 border-red-200 text-red-700'
+                            : 'bg-green-50 border-green-200 text-green-700'
+                    }`}
+                >
+                    <span>{banner.text}</span>
+                    <button
+                        type="button"
+                        onClick={() => setBanner(null)}
+                        aria-label="Dismiss notification"
+                        className="text-xs underline cursor-pointer"
+                    >
+                        Dismiss
+                    </button>
+                </div>
+            )}
 
             {/* Educational / Tutorial Section */}
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-6 shadow-sm">
@@ -188,11 +265,16 @@ export default function ModelManager() {
 
             {/* Connection Grid */}
             <div className="bg-surface border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                <div className="border-b border-gray-200 bg-gray-50 px-6 py-4 flex items-center justify-between">
+                <div className="border-b border-gray-200 bg-gray-50 px-6 py-4 flex items-center justify-between gap-3">
                     <h2 className="text-lg font-semibold flex items-center gap-2">
                         <Shield className="w-5 h-5 text-green-600" />
                         Secure API Connections
                     </h2>
+                    {isLoading && (
+                        <span role="status" className="text-xs text-gray-500 inline-flex items-center gap-1.5">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Checking configured providers…
+                        </span>
+                    )}
                 </div>
 
                 <div className="divide-y divide-gray-100">
@@ -220,17 +302,47 @@ export default function ModelManager() {
                                             <span className="flex items-center text-sm font-medium text-green-700 bg-green-100 px-3 py-1 rounded-full">
                                                 <Check className="w-4 h-4 mr-1" /> Connected
                                             </span>
-                                            <button
-                                                onClick={() => handleDisconnect(p.provider)}
-                                                className="text-sm text-red-600 hover:text-red-700 font-medium"
-                                            >
-                                                Disconnect
-                                            </button>
+                                            {confirmDisconnect === p.provider ? (
+                                                <span className="inline-flex items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        disabled={disconnectingProvider === p.provider}
+                                                        onClick={() => void handleDisconnect(p.provider)}
+                                                        title={`Confirm disconnect ${p.label}`}
+                                                        className="inline-flex items-center gap-1 rounded bg-red-600 text-white px-2.5 py-1 text-xs font-medium hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                                                    >
+                                                        {disconnectingProvider === p.provider && <Loader2 className="w-3 h-3 animate-spin" />}
+                                                        {disconnectingProvider === p.provider ? 'Disconnecting…' : 'Confirm'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        disabled={disconnectingProvider === p.provider}
+                                                        onClick={() => setConfirmDisconnect(null)}
+                                                        className="rounded border border-gray-300 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50 cursor-pointer"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                </span>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setBanner(null);
+                                                        setConfirmDisconnect(p.provider);
+                                                    }}
+                                                    title={`Disconnect ${p.label}`}
+                                                    className="text-sm text-red-600 hover:text-red-700 font-medium cursor-pointer"
+                                                >
+                                                    Disconnect
+                                                </button>
+                                            )}
                                         </div>
                                     ) : (
                                         <button
+                                            type="button"
                                             onClick={() => handleConnect(p.provider)}
-                                            className="bg-zinc-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-zinc-800 transition"
+                                            title={`Connect ${p.label}`}
+                                            className="bg-zinc-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-zinc-800 transition cursor-pointer"
                                         >
                                             Connect
                                         </button>
@@ -245,15 +357,23 @@ export default function ModelManager() {
             {/* Modal for adding keys */}
             {activeProvider && (
                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-                    <div className="bg-surface rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+                    <div className="fixed inset-0" aria-hidden="true" onClick={() => { if (!isSaving) setActiveProvider(null); }} />
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="model-connect-dialog-title"
+                        className="relative bg-surface rounded-xl shadow-xl w-full max-w-md overflow-hidden"
+                    >
                         <div className="bg-gray-50 px-6 py-4 border-b border-gray-200 flex justify-between items-center">
-                            <h3 className="font-bold text-lg">Connect {providers.find(p => p.provider === activeProvider)?.label ?? activeProvider}</h3>
+                            <h3 id="model-connect-dialog-title" className="font-bold text-lg">
+                                Connect {providers.find(p => p.provider === activeProvider)?.label ?? activeProvider}
+                            </h3>
                             <button
                                 type="button"
                                 onClick={() => setActiveProvider(null)}
                                 title="Close"
                                 aria-label="Close provider setup dialog"
-                                className="text-gray-400 hover:text-gray-600"
+                                className="text-gray-400 hover:text-gray-600 cursor-pointer"
                             >
                                 <X className="w-5 h-5" />
                             </button>
@@ -262,12 +382,13 @@ export default function ModelManager() {
                         <form onSubmit={handleSaveKey} className="p-6 space-y-4">
                             {!providers.find(p => p.provider === activeProvider)?.isLocal && (
                                 <div className="space-y-2">
-                                    <label className="block text-sm font-medium text-gray-700">
+                                    <label htmlFor="provider-api-key" className="block text-sm font-medium text-gray-700">
                                         {providers.find(p => p.provider === activeProvider)?.fieldKind === 'text' ? 'Value' : 'API Key'}
                                     </label>
                                     <div className="relative">
                                         <Key className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                                         <input
+                                            id="provider-api-key"
                                             type={providers.find(p => p.provider === activeProvider)?.fieldKind === 'text' ? 'text' : 'password'}
                                             required
                                             value={apiKeyInput}
@@ -292,7 +413,10 @@ export default function ModelManager() {
                             )}
 
                             {message && (
-                                <div className={`p-3 rounded-md text-sm ${message.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
+                                <div
+                                    role={message.type === 'error' ? 'alert' : 'status'}
+                                    className={`p-3 rounded-md text-sm ${message.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}
+                                >
                                     {message.text}
                                 </div>
                             )}

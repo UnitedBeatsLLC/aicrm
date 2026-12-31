@@ -5,9 +5,9 @@ import React, { useState } from 'react';
 import useSWR from 'swr';
 import Link from 'next/link';
 import {
-  Building2, Search, BedDouble, Bath, Maximize, Loader2,
+  Building2, Search, BedDouble, Bath, Maximize, Loader2, AlertCircle,
 } from 'lucide-react';
-import { listingStatusMeta } from '@/lib/listing-status';
+import { LISTING_STATUS_META, listingStatusMeta } from '@/lib/listing-status';
 
 interface Property {
   id: string;
@@ -15,7 +15,7 @@ interface Property {
   city: string;
   state: string;
   zip: string;
-  propertyType: string;
+  propertyType: string | null;
   listPrice: number | null;
   bedrooms: number | null;
   bathrooms: number | null;
@@ -24,9 +24,26 @@ interface Property {
   mlsNumber: string | null;
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
-
-const STATUS_OPTIONS = ['', 'active', 'pending', 'sold', 'off_market', 'expired', 'canceled'];
+const fetcher = async (
+  url: string
+): Promise<{
+  properties: Property[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+}> => {
+  const res = await fetch(url);
+  const body = (await res.json().catch(() => null)) as {
+    properties?: Property[];
+    pagination?: { page: number; limit: number; total: number; totalPages: number };
+    error?: string;
+  } | null;
+  if (!res.ok) {
+    throw new Error(body?.error || `Failed to load listings (${res.status})`);
+  }
+  return {
+    properties: Array.isArray(body?.properties) ? body.properties : [],
+    pagination: body?.pagination ?? { page: 1, limit: 20, total: 0, totalPages: 1 },
+  };
+};
 
 function fmtPrice(n: number | null): string {
   if (n == null) return '—';
@@ -50,7 +67,7 @@ export default function ListingsPage() {
   if (search) params.set('city', search);
   if (status) params.set('status', status);
 
-  const { data, error, isLoading } = useSWR<{
+  const { data, error, isLoading, mutate } = useSWR<{
     properties: Property[];
     pagination: { page: number; limit: number; total: number; totalPages: number };
   }>(`/api/properties?${params}`, fetcher);
@@ -77,19 +94,21 @@ export default function ListingsPage() {
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
             placeholder="Search by city…"
+            aria-label="Search listings by city"
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             className="w-full rounded-md border pl-9 pr-3 py-2 text-sm"
           />
         </div>
         <select
+          aria-label="Filter listings by status"
           value={status}
           onChange={(e) => { setStatus(e.target.value); setPage(1); }}
           className="rounded-md border px-3 py-2 text-sm"
         >
           <option value="">All statuses</option>
-          {STATUS_OPTIONS.filter(Boolean).map((s) => (
-            <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
+          {LISTING_STATUS_META.map((m) => (
+            <option key={m.value} value={m.value}>{m.label}</option>
           ))}
         </select>
         {pagination && (
@@ -99,8 +118,22 @@ export default function ListingsPage() {
         )}
       </div>
 
-      {error && <p className="text-sm text-red-500">Failed to load listings.</p>}
-      {isLoading && (
+      {error && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 flex items-center justify-between gap-3 text-sm text-red-700">
+          <span className="flex items-center gap-1.5">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            {error instanceof Error ? error.message : 'Failed to load listings.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => void mutate()}
+            className="rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium hover:bg-red-100 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      {isLoading && !error && (
         <div className="flex items-center justify-center py-12">
           <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
         </div>
@@ -129,7 +162,10 @@ export default function ListingsPage() {
                   </span>
                 </div>
                 <div className="text-xs text-muted-foreground mt-0.5">
-                  {p.city}, {p.state} {p.zip} · {p.propertyType.replace(/_/g, ' ')}
+                  {p.city}, {p.state} {p.zip}
+                  {typeof p.propertyType === 'string' && p.propertyType
+                    ? ` · ${p.propertyType.replace(/_/g, ' ')}`
+                    : ''}
                   {p.mlsNumber && <> · MLS {p.mlsNumber}</>}
                 </div>
                 <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
@@ -150,9 +186,11 @@ export default function ListingsPage() {
       {pagination && pagination.totalPages > 1 && (
         <div className="flex items-center justify-center gap-2 pt-4">
           <button
+            type="button"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page <= 1}
-            className="px-3 py-1.5 rounded-md border text-sm disabled:opacity-50"
+            title={page <= 1 ? 'Already on first page' : 'Go to previous page'}
+            className="px-3 py-1.5 rounded-md border text-sm disabled:opacity-50 cursor-pointer"
           >
             Previous
           </button>
@@ -160,9 +198,11 @@ export default function ListingsPage() {
             Page {pagination.page} of {pagination.totalPages}
           </span>
           <button
+            type="button"
             onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
             disabled={page >= pagination.totalPages}
-            className="px-3 py-1.5 rounded-md border text-sm disabled:opacity-50"
+            title={page >= pagination.totalPages ? 'Already on last page' : 'Go to next page'}
+            className="px-3 py-1.5 rounded-md border text-sm disabled:opacity-50 cursor-pointer"
           >
             Next
           </button>

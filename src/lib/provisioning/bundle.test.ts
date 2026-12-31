@@ -114,6 +114,26 @@ describe('parseBundle', () => {
     expect(r.error).toBeNull();
     expect(summarizeBundle(r.bundle!).isEmpty).toBe(true);
   });
+
+  it('rejects unsafe logoUrl and invalid primaryColor in bundle settings', () => {
+    expect(
+      parseBundle({
+        settings: { logoUrl: 'javascript:alert(1)' },
+        pipelines: [],
+        workflows: [],
+        funnels: [],
+      }).error
+    ).toMatch(/logoUrl/);
+
+    expect(
+      parseBundle({
+        settings: { primaryColor: 'blue' },
+        pipelines: [],
+        workflows: [],
+        funnels: [],
+      }).error
+    ).toMatch(/primaryColor/);
+  });
 });
 
 describe('summarizeBundle', () => {

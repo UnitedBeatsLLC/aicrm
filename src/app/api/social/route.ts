@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { sessionTenantId } from '@/lib/auth/tenant';
+import { parseSocialOAuthCreate } from '@/lib/crm/validate';
 
 export async function GET() {
   const guard = await requirePermission('campaigns', 'read');
@@ -9,10 +11,14 @@ export async function GET() {
   if (!session.agentId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const tenantId = await sessionTenantId();
+  if (!tenantId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
 
   try {
     const accounts = await prisma.socialAccount.findMany({
-      where: { agentId: session.agentId },
+      where: { tenantId, agentId: session.agentId },
       select: {
         id: true,
         platform: true,
@@ -40,25 +46,25 @@ export async function DELETE(request: Request) {
   if (!session.agentId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const tenantId = await sessionTenantId();
+  if (!tenantId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
 
   try {
-    let __body;
+    let rawBody: unknown;
     try {
-      __body = await request.json();
+      rawBody = await request.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { platform } = __body;
-
-    if (!platform) {
-      return NextResponse.json(
-        { error: 'Platform is required' },
-        { status: 400 }
-      );
+    const parsed = parseSocialOAuthCreate(rawBody);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
     await prisma.socialAccount.deleteMany({
-      where: { agentId: session.agentId, platform },
+      where: { tenantId, agentId: session.agentId, platform: parsed.value.platform },
     });
 
     return NextResponse.json({ success: true });

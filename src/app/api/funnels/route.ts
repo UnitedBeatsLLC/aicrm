@@ -2,26 +2,26 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/db/prisma";
 import { tenantForRequest, tenantErrorStatus } from "@/lib/auth/tenant";
 import { requirePermission } from "@/lib/auth/session-guard";
+import { parseFunnelCreate } from "@/lib/crm/validate";
 
 export async function POST(req: Request) {
   try {
     const guard = await requirePermission("workflows", "create");
     if (guard instanceof NextResponse) return guard;
 
-    let parsed;
+    let parsed: unknown;
     try {
       parsed = await req.json();
     } catch {
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { tenantId: requestedTenant, name, domain } = parsed;
-
-    if (!name) {
-      return NextResponse.json(
-        { error: "name is required" },
-        { status: 400 }
-      );
+    const body = parseFunnelCreate(parsed);
+    if (!body.ok) {
+      return NextResponse.json({ error: body.error }, { status: 400 });
     }
+    const rawTenant = (parsed as Record<string, unknown>).tenantId;
+    const requestedTenant = typeof rawTenant === 'string' ? rawTenant : undefined;
+    const { name, domain } = body.value;
 
     // SECURITY: tenant comes from the session, not the request body — this used to
     // create funnels in whichever tenant the caller named (cross-tenant write).

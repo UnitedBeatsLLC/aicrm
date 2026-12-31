@@ -44,29 +44,39 @@ export function SavedViewTabs({
 }: SavedViewTabsProps) {
   const [custom, setCustom] = useState<SavedView[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setLoadFailed(false);
     (async () => {
       try {
         const r = await fetch('/api/segments');
-        if (!r.ok) throw new Error('load failed');
-        const body = (await r.json()) as { segments?: SegmentRow[] };
+        const body = (await r.json().catch(() => null)) as { segments?: SegmentRow[]; error?: string } | null;
+        if (!r.ok) throw new Error(body?.error || `Could not load saved views (${r.status})`);
         if (cancelled) return;
         setCustom(
-          (body.segments ?? []).map((s) => ({
+          (Array.isArray(body?.segments) ? body.segments : []).map((s) => ({
             id: s.id,
             name: s.name,
             criteria: normalizeCriteria(s.criteria),
             builtin: false,
           }))
         );
-      } catch {
-        if (!cancelled) setError('Could not load saved views');
+        setError(null);
+      } catch (e) {
+        if (!cancelled) {
+          setLoadFailed(true);
+          setError(e instanceof Error ? e.message : 'Could not load saved views');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -74,7 +84,7 @@ export function SavedViewTabs({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   async function handleSave() {
     const name = newName.trim();
@@ -98,11 +108,10 @@ export function SavedViewTabs({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, criteria }),
       });
-      if (!r.ok) {
-        const body = (await r.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error || 'save failed');
+      const body = (await r.json().catch(() => null)) as { segment?: SegmentRow; error?: string } | null;
+      if (!r.ok || !body?.segment) {
+        throw new Error(body?.error || `Could not save view (${r.status})`);
       }
-      const body = (await r.json()) as { segment: SegmentRow };
       const view: SavedView = {
         id: body.segment.id,
         name: body.segment.name,
@@ -114,23 +123,28 @@ export function SavedViewTabs({
       setAdding(false);
       onSelect(view);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'save failed');
+      setError(e instanceof Error ? e.message : 'Could not save view');
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete(id: string) {
+    setDeletingId(id);
     setError(null);
     try {
-      const r = await fetch(`/api/segments/${id}`, { method: 'DELETE' });
-      if (!r.ok) throw new Error('delete failed');
+      const r = await fetch(`/api/segments/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const body = (await r.json().catch(() => null)) as { error?: string } | null;
+      if (!r.ok) throw new Error(body?.error || `Could not delete view (${r.status})`);
       setCustom((prev) => prev.filter((v) => v.id !== id));
+      setConfirmDeleteId(null);
       if (activeId === id) {
         onSelect(toSavedView(BUILTIN_VIEWS[0]));
       }
-    } catch {
-      setError('Could not delete view');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not delete view');
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -141,6 +155,7 @@ export function SavedViewTabs({
       <div className="flex items-center gap-1.5 flex-wrap">
         {tabs.map((v) => {
           const active = v.id === activeId;
+          const confirmingDelete = confirmDeleteId === v.id;
           return (
             <span
               key={v.id}
@@ -159,18 +174,45 @@ export function SavedViewTabs({
                 {v.name}
               </button>
               {!v.builtin && (
-                <button
-                  type="button"
-                  title={`Delete saved view ${v.name}`}
-                  aria-label={`Delete saved view ${v.name}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDelete(v.id);
-                  }}
-                  className="opacity-60 hover:opacity-100 cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
+                confirmingDelete ? (
+                  <span className="inline-flex items-center gap-1 ml-1">
+                    <button
+                      type="button"
+                      disabled={deletingId === v.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleDelete(v.id);
+                      }}
+                      className="rounded bg-destructive text-white px-1.5 py-0.5 text-[10px] cursor-pointer disabled:opacity-50"
+                    >
+                      {deletingId === v.id ? 'Deleting…' : 'Confirm'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingId === v.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmDeleteId(null);
+                      }}
+                      className="rounded border px-1 py-0.5 text-[10px] cursor-pointer disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    title={`Delete saved view ${v.name}`}
+                    aria-label={`Delete saved view ${v.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setConfirmDeleteId(v.id);
+                    }}
+                    className="opacity-60 hover:opacity-100 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )
               )}
             </span>
           );
@@ -184,6 +226,7 @@ export function SavedViewTabs({
           <span className="inline-flex items-center gap-1.5">
             <input
               autoFocus
+              aria-label="New saved view name"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => {
@@ -200,7 +243,8 @@ export function SavedViewTabs({
               type="button"
               onClick={() => void handleSave()}
               disabled={saving || newName.trim() === ''}
-              className="rounded-md bg-primary text-primary-foreground px-2 py-1 text-xs font-medium disabled:opacity-50"
+              title={newName.trim() === '' ? 'Enter a view name' : 'Save current filters as a view'}
+              className="rounded-md bg-primary text-primary-foreground px-2 py-1 text-xs font-medium disabled:opacity-50 cursor-pointer"
             >
               {saving ? 'Saving…' : 'Save'}
             </button>
@@ -210,7 +254,7 @@ export function SavedViewTabs({
                 setAdding(false);
                 setNewName('');
               }}
-              className="rounded-md border px-2 py-1 text-xs"
+              className="rounded-md border px-2 py-1 text-xs cursor-pointer"
             >
               Cancel
             </button>
@@ -226,7 +270,20 @@ export function SavedViewTabs({
         )}
       </div>
 
-      {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+      {error && (
+        <div role="alert" className="mt-1 flex items-center gap-2 text-xs text-destructive">
+          <span>{error}</span>
+          {loadFailed && (
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="underline font-medium cursor-pointer"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

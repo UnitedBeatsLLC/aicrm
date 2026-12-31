@@ -32,7 +32,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const params = new URL(request.url).searchParams;
+  let params: URLSearchParams;
+  try {
+    params = new URL(request.url).searchParams;
+  } catch {
+    return NextResponse.json({ error: 'Invalid request URL' }, { status: 400 });
+  }
 
   const dimensionRaw = params.get('dimension') ?? 'source';
   if (!REPORT_DIMENSIONS.includes(dimensionRaw as ReportDimension)) {
@@ -85,9 +90,11 @@ export async function GET(request: NextRequest) {
 
     // Agent display names for the `agent` dimension (caveat 4: key is always
     // Contact.agentId -> AgentProfile.id; managerAgentId is NOT folded in).
+    // Scoped strictly to the authenticated session's brokerageId.
     let agentNames: Map<string, string> | undefined;
     if (dimension === 'agent') {
       const agents = await prisma.agentProfile.findMany({
+        where: { brokerageId: auth.session.brokerageId },
         select: {
           id: true,
           firstName: true,

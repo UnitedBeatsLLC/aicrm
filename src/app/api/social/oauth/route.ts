@@ -2,23 +2,36 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/db/prisma";
 import { tenantForRequest, tenantErrorStatus } from "@/lib/auth/tenant";
 import { requirePermission } from "@/lib/auth/session-guard";
+import { parseSocialOAuthCreate } from "@/lib/crm/validate";
+import { encrypt } from "@/lib/encryption";
+
+const SAFE_ACCOUNT_SELECT = {
+  id: true,
+  platform: true,
+  profileName: true,
+  agentId: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
 
 export async function POST(req: Request) {
   try {
     const guard = await requirePermission("campaigns", "manage");
     if (guard instanceof NextResponse) return guard;
 
-    let parsed;
+    let parsed: unknown;
     try {
       parsed = await req.json();
     } catch {
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { tenantId: requestedTenant, platform } = parsed;
-
-    if (!platform) {
-      return NextResponse.json({ error: "platform is required" }, { status: 400 });
+    const body = parseSocialOAuthCreate(parsed);
+    if (!body.ok) {
+      return NextResponse.json({ error: body.error }, { status: 400 });
     }
+    const rawTenant = (parsed as Record<string, unknown>).tenantId;
+    const requestedTenant = typeof rawTenant === 'string' ? rawTenant : undefined;
+    const { platform } = body.value;
 
     // SECURITY: this used to create a social account under any tenantId the caller
     // named — a cross-tenant write. The tenant is now derived from the verified
@@ -36,10 +49,12 @@ export async function POST(req: Request) {
     const account = await prisma.socialAccount.create({
       data: {
         tenantId,
+        agentId: guard.session.agentId ?? null,
         platform,
-        accessToken: "mock_access_token_123", // Encrypt in production
+        accessToken: encrypt("mock_access_token_123"),
         profileName: `Agent ${platform} Page`,
       },
+      select: SAFE_ACCOUNT_SELECT,
     });
 
     return NextResponse.json({ success: true, account });
@@ -71,6 +86,7 @@ export async function GET(req: Request) {
 
     const accounts = await prisma.socialAccount.findMany({
       where: { tenantId },
+      select: SAFE_ACCOUNT_SELECT,
       orderBy: { createdAt: "desc" },
     });
 

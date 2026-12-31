@@ -7,7 +7,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   ArrowLeft, Building2, BedDouble, Bath, Maximize, Ruler, Calendar,
-  MapPin, User, Loader2, Image as ImageIcon,
+  MapPin, User, Loader2, Image as ImageIcon, AlertCircle,
 } from 'lucide-react';
 import { listingStatusMeta } from '@/lib/listing-status';
 
@@ -25,7 +25,7 @@ interface Property {
   city: string;
   state: string;
   zip: string;
-  propertyType: string;
+  propertyType: string | null;
   listPrice: number | null;
   bedrooms: number | null;
   bathrooms: number | null;
@@ -48,7 +48,32 @@ interface Property {
   statusLogs: StatusLog[];
 }
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json());
+class HttpError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const fetcher = async (url: string): Promise<{ property?: Property }> => {
+  const res = await fetch(url);
+  const body = (await res.json().catch(() => null)) as { property?: Property; error?: string } | null;
+  if (!res.ok) {
+    throw new HttpError(body?.error || `Failed to load listing (${res.status})`, res.status);
+  }
+  return body ?? {};
+};
+
+function safeImageUrl(raw: string): string | null {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return parsed.toString();
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 function fmtPrice(n: number | null): string {
   if (n == null) return '—';
@@ -57,14 +82,18 @@ function fmtPrice(n: number | null): string {
 
 function fmtDate(s: string | null): string {
   if (!s) return '—';
-  return new Date(s).toLocaleDateString('en-US', {
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-US', {
     year: 'numeric', month: 'short', day: 'numeric',
   });
 }
 
 function fmtDateTime(s: string | null): string {
   if (!s) return '—';
-  return new Date(s).toLocaleString('en-US', {
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-US', {
     year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
   });
 }
@@ -85,8 +114,8 @@ export default function PropertyDetailPage() {
   const params = useParams<{ id: string }>();
   const id = params?.id;
 
-  const { data, error, isLoading } = useSWR<{ property: Property }>(
-    id ? `/api/properties/${id}` : null,
+  const { data, error, isLoading, mutate } = useSWR<{ property?: Property }>(
+    id ? `/api/properties/${encodeURIComponent(id)}` : null,
     fetcher,
   );
 
@@ -98,7 +127,33 @@ export default function PropertyDetailPage() {
     );
   }
 
-  if (error || !data?.property) {
+  if (error) {
+    const isNotFound = error instanceof HttpError && error.status === 404;
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-16 text-center space-y-3">
+        <div role="alert" className="inline-flex items-center gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{isNotFound ? 'Listing not found.' : error instanceof Error ? error.message : 'Failed to load listing.'}</span>
+        </div>
+        <div className="flex items-center justify-center gap-3">
+          {!isNotFound && (
+            <button
+              type="button"
+              onClick={() => void mutate()}
+              className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted cursor-pointer"
+            >
+              Retry
+            </button>
+          )}
+          <Link href="/properties" className="text-sm text-primary underline">
+            Back to listings
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!data?.property) {
     return (
       <div className="max-w-4xl mx-auto px-4 py-16 text-center">
         <p className="text-muted-foreground">Listing not found.</p>
@@ -112,6 +167,8 @@ export default function PropertyDetailPage() {
   const p = data.property;
   const meta = listingStatusMeta(p.status);
   const agent = p.listingAgent?.user;
+  const images = Array.isArray(p.images) ? p.images : [];
+  const statusLogs = Array.isArray(p.statusLogs) ? p.statusLogs : [];
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
@@ -167,22 +224,33 @@ export default function PropertyDetailPage() {
         <Fact icon={<Maximize className="w-4 h-4" />} label="Square feet" value={p.squareFeet != null ? p.squareFeet.toLocaleString('en-US') : '—'} />
         <Fact icon={<Ruler className="w-4 h-4" />} label="Lot size" value={p.lotSize != null ? `${p.lotSize.toLocaleString('en-US')} sqft` : '—'} />
         <Fact icon={<Calendar className="w-4 h-4" />} label="Year built" value={p.yearBuilt != null ? String(p.yearBuilt) : '—'} />
-        <Fact icon={<Building2 className="w-4 h-4" />} label="Property type" value={p.propertyType.replace(/_/g, ' ')} />
+        <Fact
+          icon={<Building2 className="w-4 h-4" />}
+          label="Property type"
+          value={typeof p.propertyType === 'string' && p.propertyType ? p.propertyType.replace(/_/g, ' ') : '—'}
+        />
       </div>
 
       {/* Images */}
-      {p.images.length > 0 ? (
+      {images.length > 0 ? (
         <div className="rounded-lg border p-4">
           <h2 className="text-sm font-medium text-muted-foreground mb-3 flex items-center gap-1">
-            <ImageIcon className="w-4 h-4" /> Photos ({p.images.length})
+            <ImageIcon className="w-4 h-4" /> Photos ({images.length})
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {p.images.map((img) => (
-              <div key={img.id} className="rounded-md overflow-hidden border aspect-video bg-muted flex items-center justify-center">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={img.url} alt={img.caption ?? p.address} className="w-full h-full object-cover" />
-              </div>
-            ))}
+            {images.map((img) => {
+              const safeSrc = safeImageUrl(img.url);
+              return (
+                <div key={img.id} className="rounded-md overflow-hidden border aspect-video bg-muted flex items-center justify-center">
+                  {safeSrc ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={safeSrc} alt={img.caption ?? p.address} className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="text-xs text-muted-foreground p-2 text-center">{img.caption ?? 'Invalid image URL'}</span>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       ) : (
@@ -212,11 +280,11 @@ export default function PropertyDetailPage() {
       {/* Status history */}
       <div className="rounded-lg border p-4">
         <h2 className="text-sm font-medium text-muted-foreground mb-3">Status history</h2>
-        {p.statusLogs.length === 0 ? (
+        {statusLogs.length === 0 ? (
           <p className="text-sm text-muted-foreground">No status changes recorded.</p>
         ) : (
           <ul className="space-y-2">
-            {p.statusLogs.map((log) => {
+            {statusLogs.map((log) => {
               const lm = listingStatusMeta(log.newStatus);
               return (
                 <li key={log.id} className="flex items-center gap-3 text-sm">

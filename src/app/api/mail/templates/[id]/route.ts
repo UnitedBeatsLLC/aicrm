@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parseMailTemplatePatch } from '@/lib/crm/validate';
 
 export async function PATCH(
   request: NextRequest,
@@ -16,46 +17,28 @@ export async function PATCH(
 
   const { id } = await params;
 
-  let body;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { name, kind, subject, body: mailBody } = body as {
-    name?: string;
-    kind?: string;
-    subject?: string | null;
-    body?: string;
-  };
-
-  if (name !== undefined && (!name || typeof name !== 'string' || !name.trim())) {
-    return NextResponse.json({ error: 'name must be a non-empty string' }, { status: 400 });
+  const parsed = parseMailTemplatePatch(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
-  if (kind !== undefined && !['letter', 'postcard'].includes(kind)) {
-    return NextResponse.json({ error: 'kind must be letter or postcard' }, { status: 400 });
-  }
-  if (mailBody !== undefined && (!mailBody || typeof mailBody !== 'string' || !mailBody.trim())) {
-    return NextResponse.json({ error: 'body must be a non-empty string' }, { status: 400 });
-  }
-
-  const existing = await prisma.mailTemplate.findFirst({
-    where: { id, agentId: session.agentId },
-    select: { id: true },
-  });
-  if (!existing) {
-    return NextResponse.json({ error: 'Template not found' }, { status: 404 });
-  }
-
-  const data: Record<string, unknown> = {};
-  if (name !== undefined) data.name = name.trim();
-  if (kind !== undefined) data.kind = kind;
-  if (subject !== undefined) data.subject = subject?.trim() || null;
-  if (mailBody !== undefined) data.body = mailBody.trim();
 
   try {
-    const template = await prisma.mailTemplate.update({ where: { id }, data });
+    const existing = await prisma.mailTemplate.findFirst({
+      where: { id, agentId: session.agentId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: 'Template not found' }, { status: 404 });
+    }
+
+    const template = await prisma.mailTemplate.update({ where: { id: existing.id }, data: parsed.value });
     return NextResponse.json({ template });
   } catch (error) {
     console.error('Error updating mail template:', error);
@@ -64,7 +47,7 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requirePermission('campaigns', 'delete');
@@ -77,18 +60,25 @@ export async function DELETE(
 
   const { id } = await params;
 
-  const existing = await prisma.mailTemplate.findFirst({
-    where: { id, agentId: session.agentId },
-    select: { id: true },
-  });
-  if (!existing) {
-    return NextResponse.json({ error: 'Template not found' }, { status: 404 });
-  }
-
   try {
-    await prisma.mailTemplate.delete({ where: { id } });
+    const existing = await prisma.mailTemplate.findFirst({
+      where: { id, agentId: session.agentId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: 'Template not found' }, { status: 404 });
+    }
+
+    await prisma.mailTemplate.delete({ where: { id: existing.id } });
     return NextResponse.json({ success: true });
-  } catch (error) {
+  } catch (error: unknown) {
+    const code = (error as { code?: string } | null)?.code;
+    if (code === 'P2003') {
+      return NextResponse.json(
+        { error: 'Template has queued sends and cannot be deleted' },
+        { status: 409 }
+      );
+    }
     console.error('Error deleting mail template:', error);
     return NextResponse.json({ error: 'Failed to delete template' }, { status: 500 });
   }

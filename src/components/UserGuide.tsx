@@ -48,30 +48,71 @@ export default function UserGuide() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ command: 'summarize my brokerage' }),
       });
-      const data = await res.json();
-      return { title: 'Demo: "summarize my brokerage"', output: JSON.stringify(data, null, 2), success: data.success };
+      const data = (await res.json().catch(() => null)) as { success?: boolean; error?: string } | null;
+      if (!res.ok || !data) {
+        return {
+          title: 'Demo: "summarize my brokerage"',
+          output: data?.error || `Request failed (${res.status})`,
+          success: false,
+        };
+      }
+      return {
+        title: 'Demo: "summarize my brokerage"',
+        output: JSON.stringify(data, null, 2),
+        success: Boolean(data.success),
+      };
     },
     assistant: async () => {
       const res = await fetch('/api/assistant?action=digest');
-      const data = await res.json();
-      return { title: 'Demo: Daily Digest', output: JSON.stringify(data.digest, null, 2), success: !!data.digest };
+      const data = (await res.json().catch(() => null)) as { digest?: unknown; error?: string } | null;
+      if (!res.ok || !data) {
+        return {
+          title: 'Demo: Daily Digest',
+          output: data?.error || `Request failed (${res.status})`,
+          success: false,
+        };
+      }
+      return {
+        title: 'Demo: Daily Digest',
+        output: JSON.stringify(data.digest ?? null, null, 2),
+        success: Boolean(data.digest),
+      };
     },
     workflows: async () => {
       const res = await fetch('/api/hypernexus/workflows');
-      const data = await res.json();
+      const data = (await res.json().catch(() => null)) as { workflows?: unknown[]; error?: string } | null;
+      if (!res.ok || !data) {
+        return {
+          title: 'Demo: Your workflows',
+          output: data?.error || `Request failed (${res.status})`,
+          success: false,
+        };
+      }
+      const list = Array.isArray(data.workflows) ? data.workflows : [];
       return {
-        title: `Demo: Your workflows (${data.workflows?.length ?? 0} total)`,
-        output: JSON.stringify(data.workflows?.slice(0, 3), null, 2),
+        title: `Demo: Your workflows (${list.length} total)`,
+        output: JSON.stringify(list.slice(0, 3), null, 2),
         success: true,
       };
     },
     controlplane: async () => {
       const res = await fetch('/api/hypernexus/kernel');
-      const data = await res.json();
+      const data = (await res.json().catch(() => null)) as { connected?: boolean; error?: string } | null;
+      if (!res.ok || !data) {
+        return {
+          title: 'Demo: HyperNexus Control Plane status',
+          output:
+            data?.error ||
+            (res.status === 403
+              ? 'You do not have permission to view control plane status.'
+              : `Request failed (${res.status})`),
+          success: false,
+        };
+      }
       return {
         title: 'Demo: HyperNexus Control Plane status',
         output: JSON.stringify(data, null, 2),
-        success: data.connected,
+        success: Boolean(data.connected),
       };
     },
   };
@@ -91,8 +132,10 @@ export default function UserGuide() {
         {SECTIONS.map((s) => (
           <button
             key={s.key}
+            type="button"
+            aria-pressed={active === s.key}
             onClick={() => { setActive(s.key); setDemo(null); }}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm border transition ${
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm border transition cursor-pointer ${
               active === s.key
                 ? 'border-blue-600 bg-blue-50 text-blue-700 font-medium'
                 : 'border-gray-200 bg-surface text-gray-600 hover:bg-gray-50'
@@ -216,21 +259,27 @@ export default function UserGuide() {
         {/* Demo button */}
         <div className="border-t border-gray-200 pt-4">
           <button
+            type="button"
             onClick={() => runDemo(demos[active])}
             disabled={running}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 disabled:opacity-50"
+            title={running ? 'Running live demonstration…' : 'Run a live demonstration against your workspace'}
+            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
           >
             {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
             {running ? 'Running demo...' : 'Run live demonstration'}
           </button>
 
           {demo && (
-            <div className="mt-4">
+            <div className="mt-4" role={demo.success ? 'status' : 'alert'}>
               <div className="flex items-center gap-2 mb-2">
                 <CheckCircle2 className={`w-4 h-4 ${demo.success ? 'text-green-500' : 'text-red-500'}`} />
                 <span className="text-sm font-medium text-gray-900">{demo.title}</span>
               </div>
-              <pre className="bg-zinc-950 text-zinc-100 rounded-lg p-4 text-xs overflow-auto max-h-80 whitespace-pre-wrap border border-zinc-800">
+              <pre className={`rounded-lg p-4 text-xs overflow-auto max-h-80 whitespace-pre-wrap border ${
+                demo.success
+                  ? 'bg-zinc-950 text-zinc-100 border-zinc-800'
+                  : 'bg-red-950 text-red-200 border-red-800'
+              }`}>
                 {demo.output}
               </pre>
             </div>

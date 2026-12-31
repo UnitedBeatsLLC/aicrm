@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/auth/session-guard';
-import { buildAuthUrl, OAUTH_PROVIDERS } from '@/lib/social/oauth';
+import { buildAuthUrl, createOAuthState, isSupportedOAuthPlatform } from '@/lib/social/oauth';
 
 export async function GET(request: NextRequest) {
   const guard = await requirePermission('campaigns', 'read');
@@ -10,13 +10,18 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const platform = new URL(request.url).searchParams.get('platform');
+  let platform: string | null;
+  try {
+    platform = new URL(request.url).searchParams.get('platform');
+  } catch {
+    return NextResponse.json({ error: 'Invalid request URL' }, { status: 400 });
+  }
 
   if (!platform) {
     return NextResponse.json({ error: 'Platform is required' }, { status: 400 });
   }
 
-  if (!OAUTH_PROVIDERS[platform]) {
+  if (!isSupportedOAuthPlatform(platform)) {
     return NextResponse.json(
       { error: `Unsupported platform: ${platform}` },
       { status: 400 }
@@ -24,9 +29,9 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const baseUrl = process.env.APP_URL || `http://${request.headers.get('host')}`;
+    const baseUrl = process.env.APP_URL || request.nextUrl.origin;
     const redirectUri = `${baseUrl}/api/social/callback/${platform}`;
-    const state = `${session.agentId}:${Date.now()}`;
+    const state = createOAuthState(session.agentId, platform);
 
     const authUrl = buildAuthUrl(platform, redirectUri, state);
 

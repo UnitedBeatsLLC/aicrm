@@ -25,7 +25,7 @@ export default function HelpChat({ open, onOpenChange, onStartTour, onOpenHelp }
     {
       role: 'assistant',
       content:
-        "Hi, I'm Nexus — your 24/7 AiCRM assistant. Ask me anything, or tap a suggestion below.",
+        "Hi, I'm Nexus — your in-app AiCRM assistant. Ask me anything, or tap a suggestion below.",
     },
   ]);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -54,17 +54,39 @@ export default function HelpChat({ open, onOpenChange, onStartTour, onOpenHelp }
           history: history.map((h) => ({ role: h.role, content: h.content })),
         }),
       });
-      const data = await res.json();
+      const data = (await res.json().catch(() => null)) as {
+        reply?: string;
+        steps?: unknown;
+        suggestions?: unknown;
+        action?: string;
+        error?: string;
+      } | null;
+
+      if (!res.ok || !data) {
+        setMessages((m) => [
+          ...m,
+          {
+            role: 'assistant',
+            content: data?.error || `Sorry, the help assistant could not reply (${res.status}). Please try again.`,
+          },
+        ]);
+        return;
+      }
 
       setMessages((m) => [
         ...m,
         {
           role: 'assistant',
-          content: data.reply || 'Sorry, something went wrong. Please try again.',
-          steps: data.steps,
+          content: typeof data.reply === 'string' && data.reply.trim()
+            ? data.reply
+            : 'Sorry, something went wrong. Please try again.',
+          steps: Array.isArray(data.steps) ? data.steps.filter((s): s is string => typeof s === 'string') : undefined,
         },
       ]);
-      if (Array.isArray(data.suggestions)) setSuggestions(data.suggestions);
+      if (Array.isArray(data.suggestions)) {
+        const nextSuggestions = data.suggestions.filter((s): s is string => typeof s === 'string');
+        if (nextSuggestions.length > 0) setSuggestions(nextSuggestions);
+      }
 
       if (data.action === 'start-tour') onStartTour();
       if (data.action === 'open-help') onOpenHelp();
@@ -87,20 +109,27 @@ export default function HelpChat({ open, onOpenChange, onStartTour, onOpenHelp }
       <button
         type="button"
         onClick={() => onOpenChange(!open)}
-        aria-label="Open help chat"
-        className="fixed bottom-5 right-5 z-[55] flex items-center justify-center w-14 h-14 rounded-full bg-blue-600 text-white shadow-lg hover:bg-blue-700 transition"
+        aria-label={open ? 'Close help chat' : 'Open help chat'}
+        aria-expanded={open}
+        aria-controls="nexus-help-chat-dialog"
+        className="fixed bottom-5 right-5 z-[55] flex items-center justify-center w-14 h-14 rounded-full bg-blue-600 text-white shadow-lg hover:bg-blue-700 transition cursor-pointer"
       >
         {open ? <X className="w-6 h-6" /> : <MessageCircle className="w-6 h-6" />}
         {!open && (
           <span className="absolute -top-0.5 -right-0.5 flex items-center gap-0.5 text-[9px] font-semibold bg-emerald-500 text-white px-1.5 py-0.5 rounded-full">
-            <Sparkles className="w-2.5 h-2.5" /> 24/7
+            <Sparkles className="w-2.5 h-2.5" /> Help
           </span>
         )}
       </button>
 
       {/* Chat panel */}
       {open && (
-        <div className="fixed bottom-24 right-5 z-[55] w-[calc(100vw-2.5rem)] max-w-sm bg-surface border border-gray-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        <div
+          id="nexus-help-chat-dialog"
+          role="dialog"
+          aria-label="Nexus Support chat"
+          className="fixed bottom-24 right-5 z-[55] w-[calc(100vw-2.5rem)] max-w-sm bg-surface border border-gray-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+        >
           {/* Header */}
           <div className="flex items-center gap-3 px-4 py-3 bg-blue-600 text-white">
             <div className="flex items-center justify-center w-9 h-9 rounded-full bg-white/20">
@@ -109,13 +138,13 @@ export default function HelpChat({ open, onOpenChange, onStartTour, onOpenHelp }
             <div className="flex-1">
               <p className="text-sm font-semibold">Nexus Support</p>
               <p className="text-[11px] text-white/80 flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Online · replies instantly
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> In-app guide · answers instantly
               </p>
             </div>
             <button
               type="button"
               onClick={() => onOpenChange(false)}
-              className="p-1 text-white/80 hover:text-white"
+              className="p-1 text-white/80 hover:text-white cursor-pointer"
               title="Close chat"
               aria-label="Close chat"
             >
@@ -124,7 +153,12 @@ export default function HelpChat({ open, onOpenChange, onStartTour, onOpenHelp }
           </div>
 
           {/* Messages */}
-          <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3 min-h-[280px] max-h-[380px]">
+          <div
+            ref={scrollRef}
+            role="log"
+            aria-live="polite"
+            className="flex-1 overflow-y-auto p-4 space-y-3 min-h-[280px] max-h-[380px]"
+          >
             {messages.map((m, i) => (
               <div
                 key={i}
@@ -138,7 +172,7 @@ export default function HelpChat({ open, onOpenChange, onStartTour, onOpenHelp }
                   }`}
                 >
                   {m.content}
-                  {m.steps && (
+                  {m.steps && m.steps.length > 0 && (
                     <ol className="mt-2 space-y-1">
                       {m.steps.map((s, j) => (
                         <li key={j} className="flex gap-1.5">
@@ -167,7 +201,7 @@ export default function HelpChat({ open, onOpenChange, onStartTour, onOpenHelp }
                   key={s}
                   type="button"
                   onClick={() => send(s)}
-                  className="px-2.5 py-1 rounded-full text-xs border border-gray-300 text-gray-600 hover:bg-gray-100 transition"
+                  className="px-2.5 py-1 rounded-full text-xs border border-gray-300 text-gray-600 hover:bg-gray-100 transition cursor-pointer"
                 >
                   {s}
                 </button>
@@ -185,6 +219,7 @@ export default function HelpChat({ open, onOpenChange, onStartTour, onOpenHelp }
           >
             <input
               type="text"
+              aria-label="Ask for help"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask for help…"
@@ -194,7 +229,7 @@ export default function HelpChat({ open, onOpenChange, onStartTour, onOpenHelp }
               type="submit"
               disabled={loading || !input.trim()}
               title={loading ? 'Sending message…' : !input.trim() ? 'Type a message to send' : 'Send message'}
-              className="flex items-center justify-center w-9 h-9 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition"
+              className="flex items-center justify-center w-9 h-9 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition cursor-pointer"
               aria-label="Send"
             >
               <Send className="w-4 h-4" />

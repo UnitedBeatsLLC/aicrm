@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/auth/session-guard';
 import { executeCommand } from '@/lib/hypernexus/engine';
 import { rateLimit, getClientIp } from '@/lib/rate-limit';
+import { isPlainObject } from '@/lib/crm/validate';
 
 export async function POST(request: NextRequest) {
   const auth = await requirePermission('settings', 'read');
@@ -24,23 +25,33 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    let body;
+    let body: unknown;
     try {
       body = await request.json();
     } catch {
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
+    if (!isPlainObject(body)) {
+      return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+    }
     const { command, useLLM } = body;
 
-    if (!command) {
+    if (typeof command !== 'string' || !command.trim()) {
       return NextResponse.json(
         { error: 'Command is required' },
         { status: 400 }
       );
     }
+    const trimmedCommand = command.trim();
+    if (trimmedCommand.length > 2000) {
+      return NextResponse.json(
+        { error: 'Command must be 2000 characters or fewer' },
+        { status: 400 }
+      );
+    }
 
     const result = await executeCommand(
-      command,
+      trimmedCommand,
       {
         brokerageId: session.brokerageId,
         agentId: session.agentId,

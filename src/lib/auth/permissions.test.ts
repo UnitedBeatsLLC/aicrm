@@ -164,4 +164,12 @@ describe('builtin role coverage', () => {
       }
     }
   });
+
+  it('grants admin full CRUD on reports saved views', () => {
+    expect(can('admin', 'reports', 'read')).toBe(true);
+    expect(can('admin', 'reports', 'create')).toBe(true);
+    expect(can('admin', 'reports', 'update')).toBe(true);
+    expect(can('admin', 'reports', 'delete')).toBe(true);
+    expect(can('agent', 'reports', 'create')).toBe(false);
+  });
 });

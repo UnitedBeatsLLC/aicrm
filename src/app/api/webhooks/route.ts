@@ -1,19 +1,49 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/db/prisma";
+import { requirePermission } from "@/lib/auth/session-guard";
+import { sessionTenantId } from "@/lib/auth/tenant";
 
 export async function POST(req: Request) {
+  const auth = await requirePermission("workflows", "update");
+  if (auth instanceof NextResponse) return auth;
+
+  const activeTenantId = await sessionTenantId();
+  if (!activeTenantId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
-    let parsed;
+    let parsed: unknown;
     try {
       parsed = await req.json();
     } catch {
-      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
-    const { tenantId, eventType, payload } = parsed;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ error: "Request body must be a JSON object" }, { status: 400 });
+    }
+    const { tenantId: requestedTenant, eventType, payload } = parsed as {
+      tenantId?: unknown;
+      eventType?: unknown;
+      payload?: unknown;
+    };
 
-    if (!tenantId || !eventType) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    if (requestedTenant !== undefined && (typeof requestedTenant !== "string" || !requestedTenant.trim())) {
+      return NextResponse.json({ error: "tenantId must be a non-empty string" }, { status: 400 });
     }
+    if (typeof requestedTenant === "string" && requestedTenant.trim() !== activeTenantId) {
+      return NextResponse.json({ error: "Forbidden: tenantId does not match your session" }, { status: 403 });
+    }
+    const tenantId = activeTenantId;
+
+    if (typeof eventType !== "string" || !eventType.trim()) {
+      return NextResponse.json({ error: "eventType is required" }, { status: 400 });
+    }
+    const cleanEventType = eventType.trim();
+    const payloadObj =
+      payload && typeof payload === "object" && !Array.isArray(payload)
+        ? (payload as Record<string, unknown>)
+        : {};
 
     // Find active workflows listening for this event type
     const activeWorkflows = await prisma.workflow.findMany({
@@ -22,7 +52,7 @@ export async function POST(req: Request) {
         isActive: true,
         triggers: {
           some: {
-            type: eventType,
+            type: cleanEventType,
           },
         },
       },
@@ -31,7 +61,7 @@ export async function POST(req: Request) {
       },
     });
 
-    console.log(`Found ${activeWorkflows.length} active workflows for event: ${eventType}`);
+    console.log(`Found ${activeWorkflows.length} active workflows for event: ${cleanEventType}`);
 
     // In a real application, you would queue these actions in a job worker (e.g., Redis/BullMQ)
     // For now, we simulate executing the actions sequentially.
@@ -40,18 +70,22 @@ export async function POST(req: Request) {
       for (const action of workflow.actions) {
         console.log(` -> Executing action: ${action.type}`, action.config);
 
-        // Example logic for UPDATE_STAGE
-        if (action.type === "UPDATE_STAGE" && payload.contactId) {
-          const config = action.config as { stage?: string };
-          if (config && config.stage) {
-            const contact = await prisma.contact.findUnique({ where: { id: payload.contactId } });
+        // Example logic for UPDATE_STAGE — scoped strictly to this tenant.
+        if (action.type === "UPDATE_STAGE" && typeof payloadObj.contactId === "string" && payloadObj.contactId.trim()) {
+          const config = action.config as { stage?: unknown } | null;
+          if (config && typeof config.stage === "string" && config.stage.trim()) {
+            const contactId = payloadObj.contactId.trim();
+            const contact = await prisma.contact.findFirst({
+              where: { id: contactId, tenantId },
+              select: { id: true },
+            });
             if (contact) {
               await prisma.contact.update({
-                where: { id: payload.contactId },
-                data: { stage: config.stage },
+                where: { id: contact.id },
+                data: { stage: config.stage.trim() },
               });
+              console.log(`   Contact ${contact.id} updated to stage ${config.stage.trim()}`);
             }
-            console.log(`   Contact ${payload.contactId} updated to stage ${config.stage}`);
           }
         }
       }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { parseMailSendCreate } from '@/lib/crm/validate';
 
 // M6 — direct mail send queue. Records intent (recipient + address + template);
 // actual postage/printing is gated on an external provider (BLOCKED-ON-ROBERT).
@@ -38,47 +39,36 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'A session with an agent is required' }, { status: 401 });
   }
 
-  let body;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { templateId, recipientName, recipientAddress, segmentLabel } = body as {
-    templateId?: string;
-    recipientName?: string;
-    recipientAddress?: string;
-    segmentLabel?: string | null;
-  };
-
-  if (!templateId) {
-    return NextResponse.json({ error: 'templateId is required' }, { status: 400 });
+  const parsed = parseMailSendCreate(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
-  if (!recipientName || typeof recipientName !== 'string' || !recipientName.trim()) {
-    return NextResponse.json({ error: 'recipientName is required' }, { status: 400 });
-  }
-  if (!recipientAddress || typeof recipientAddress !== 'string' || !recipientAddress.trim()) {
-    return NextResponse.json({ error: 'recipientAddress is required' }, { status: 400 });
-  }
-
-  // Ownership check: the template must belong to this session's agent.
-  const template = await prisma.mailTemplate.findFirst({
-    where: { id: templateId, agentId: session.agentId },
-    select: { id: true },
-  });
-  if (!template) {
-    return NextResponse.json({ error: 'Template not found' }, { status: 404 });
-  }
+  const { templateId, recipientName, recipientAddress, segmentLabel } = parsed.value;
 
   try {
+    // Ownership check: the template must belong to this session's agent.
+    const template = await prisma.mailTemplate.findFirst({
+      where: { id: templateId, agentId: session.agentId },
+      select: { id: true },
+    });
+    if (!template) {
+      return NextResponse.json({ error: 'Template not found' }, { status: 404 });
+    }
+
     const send = await prisma.mailSend.create({
       data: {
         agentId: session.agentId,
         templateId,
-        recipientName: recipientName.trim(),
-        recipientAddress: recipientAddress.trim(),
-        segmentLabel: segmentLabel?.trim() || null,
+        recipientName,
+        recipientAddress,
+        segmentLabel,
         status: 'queued',
       },
       include: {
@@ -86,7 +76,11 @@ export async function POST(request: NextRequest) {
       },
     });
     return NextResponse.json({ send }, { status: 201 });
-  } catch (error) {
+  } catch (error: unknown) {
+    const code = (error as { code?: string } | null)?.code;
+    if (code === 'P2003') {
+      return NextResponse.json({ error: 'Template not found' }, { status: 404 });
+    }
     console.error('Error creating mail send:', error);
     return NextResponse.json({ error: 'Failed to queue send' }, { status: 500 });
   }
