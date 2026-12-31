@@ -322,3 +322,46 @@ Either continue the craft pass (tooltips + onboarding checklist S8) or pick up U
 ### Next cycle
 
 Builder loop on `prompt-cycle.txt` v3. Queued work (from cycle 2): **turbopack build** (`turbopack.root` pinned) → restart standalone → **Playwright / qa-audit live-verify** of the S8 setup-checklist tab and cycle-1 empty-state strings (both still UNVERIFIED live; `next build` webpack hangs at init — turbopack not yet tried). Then Tier-2/3: Unified Inbox density vs FUB (needs a measured baseline — competitor account access is the gate), tooltips audit, prototype-SPA disposition (owner call). Tier-1 stays blocked on Robert (Resend/Twilio keys). Do not re-check R4/R5/C10/C1 — done.
+---
+
+## [2026-12-31 05:05 EST] PROMPT ADOPTION v2 catch-up + sync merge (stale-replay guard)
+
+### 1. GET CAUGHT UP - done (verified)
+
+- Read report.md (repo), project MEMORY.md + spillover notes (MEMORY-prompt-transition-rules.md, MEMORY-settled-dispositions.md, MEMORY-fleet-loop-mechanics.md, MEMORY-prompt-adoption-v3.md, MEMORY-dec22-standing-directives.md, MEMORY-live-verify-recipes.md, MEMORY-build-launch-traps.md, MEMORY-tooling-traps.md), repo MEMORY.md, HANDOFF.md, TODO.md, ROADMAP.md, CHANGELOG.md, VERSION.md, README.md, VISION.md, DEPLOY.md, IDEAS.md, package.json, .gitignore, prompt-cycle.txt, git log/status/fetch, and fleet lane C:\Users\hyper\bobbi-system\fleet\aicrm.
+- **Gap since last run:** last recorded commit was 0e490c5 (2026-12-29 22:49 EST). Current time: 2026-12-31 05:05 EST. Repo and origin/main quiet across the gap (0e490c5, v0.14.78).
+- **Done:** v0.14.78 S8 setup checklist (dc7c800 pushed, closes PARITY.md S8); gap extraction + HubSpot craft-pass empty-state slice (cc9250e); TODO/ROADMAP stale items corrected; VERSION / VERSION.md / package.json / CHANGELOG all aligned at 0.14.78. Earlier v0.14.64-v0.14.78 parity/platform cycle, delivery transports + vault delivery-key UI (live-verified 2026-12-22), brand-swap (live-verified 2026-12-20), One UI doctrine alignment (d797688).
+- **In flight / runtime state:**
+  - Zero modified tracked files in working tree.
+  - Runaway orphan build PID 43656 (node.exe node_modules\next\dist\bin\next build --turbopack, CWD C:\Users\hyper\workspace\coreconsole\, started 2026-12-29 23:26:14, parent 124588 exited) confirmed still alive and burning CPU (15,782 s total, 1.02 s / 4 s delta) - scheduled for clean PID kill in builder cycle.
+  - Standalone server on :3010 (PID 84400, started 2026-12-22) serves pre-S8 build (/aicrm/api/health -> 200 status:ok, database:ok, schema:ok, version:unknown); S8 live render and empty-state strings remain UNVERIFIED live.
+  - Edge CDP :9222 currently not listening (WinError 10061).
+- **Fleet lane state:** directives-pending.txt empty (0 B); caught-up.done absent; PAUSED-T1 and PAUSED-T2 absent; overnight loop.ps1 logged 3 wedge kills (00:17, 02:34, 04:58); lane report.md last touched 2026-12-20.
+- **Blocked on Robert:** live Resend/Twilio credentials (only gap to real sends); prototype SPA in public/ disposition (owner call); M4 reputation/reviews (Google/Zillow credentials).
+
+### 2. SYNC MERGE - done (verified)
+
+- git fetch origin -> main == origin/main (0/0 at 0e490c5). Nothing waiting to pull, nothing ahead prior to this transition record.
+- Zero uncommitted tracked files (including dev.db, catalog.db, hypernexus.db clean).
+- Untracked runtime/session artifacts left as-is per 2026-12-28/29 precedent (not project work): .hypernexus/, .pi/, .playwright-mcp/, archive-z61SLB/, commit-msg.tmp.
+- No local feature branches pending. Remote origin/jules-3434254056450392757-d9850c0f is 138 commits behind main - left untouched.
+- No submodules (git submodule status empty).
+- **Conflicts: none.**
+- Transition record committed and pushed to origin/main.
+
+### 3. BUILDER LOOP - prompt identity note (stale-replay guard)
+
+- The catch-up prompt received verbatim matches C:\Users\hyper\bobbi-system\fleet\aicrm\prompt-catchup.txt (998 B, SHA-256 85b05c9ce26fb7fd490d013f55665440e648ee2e079bcc98c51578d67584eabf), which still names superseded v2 (13,170 B, SHA-256 eadb1ac0258f0b376a914ef4eb6907750c9671f63719e8f0fcd9b472d3c14e04).
+- Workspace prompt-cycle.txt on disk is verified canonical **v3** (13,446 B, raw-bytes SHA-256 33c2adec2c05d3bdb87b05061deee4af519aa06ceed6b3f7d92422ca3f9f2340 MATCH, Robert's Dec 18 FINAL ruling 22:41 One UI by Default, installed 4b6f34b).
+- **Did NOT overwrite prompt-cycle.txt** with superseded v2 (would downgrade past Robert's Dec 18 FINAL ruling). Recorded plainly, not force-resolved.
+- Note: fleet lane copy C:\Users\hyper\bobbi-system\fleet\aicrm\prompt-cycle.txt (updated 2026-12-30 00:36, 14,154 B, SHA-256 5eeb70237c3c793c3bafa207794d736ae555c719b137d21c71949fe0ebd8568b) begins with identical v3 bytes plus the Dec 30 FLEET-STATE SAVE standing footer. That standing directive will be honored at cycle end.
+- Builder loop now continuing on live canonical v3 prompt-cycle.txt.
+
+### Transition status
+
+| Step | Status |
+|---|---|
+| Caught up | done (verified) |
+| Merged | done (main == origin/main 0e490c5; transition record committed + pushed) |
+| Conflicts | none |
+| Prompt identity | v3 kept (33c2adec, 13,446 B); catch-up replay still names superseded v2 (eadb1ac0, 13,170 B) - recorded, not force-resolved |
