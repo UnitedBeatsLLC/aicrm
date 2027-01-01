@@ -29,40 +29,34 @@ export default function ApprovalQueueAdapter() {
   // Tracks ids in flight so a double-click cannot fire two PATCHes for the same row.
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
 
-  useEffect(() => {
-    let cancelled = false;
-
-    (async () => {
-      try {
-        const res = await fetch('/aicrm/api/approvals', { cache: 'no-store' });
-        if (!res.ok) throw new Error(`Approval request failed (${res.status})`);
-        const data = (await res.json()) as { items: ApprovalItem[] };
-        if (cancelled) return;
-        setItems(data.items ?? []);
-        setState('ready');
-      } catch (e) {
-        if (cancelled) return;
-        setError(e instanceof Error ? e.message : 'Failed to load the approval queue');
-        setState('error');
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
+  const load = useCallback(async () => {
+    setState('loading');
+    setError(null);
+    try {
+      const res = await fetch('/aicrm/api/approvals', { cache: 'no-store' });
+      const body = (await res.json().catch(() => ({}))) as { items?: ApprovalItem[]; error?: string };
+      if (!res.ok) throw new Error(body.error ?? `Approval request failed (${res.status})`);
+      setItems(body.items ?? []);
+      setState('ready');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load the approval queue');
+      setState('error');
+    }
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const decide = useCallback(
     async (id: string, status: 'approved' | 'rejected') => {
       if (pendingIds.has(id)) return; // guard against double-submit
+      const removed = items.find((i) => i.id === id);
+      setError(null);
       setPendingIds((prev) => new Set(prev).add(id));
 
       // Optimistic removal: the decision is terminal, so the row leaves the queue.
-      let removed: ApprovalItem | undefined;
-      setItems((prev) => {
-        removed = prev.find((i) => i.id === id);
-        return prev.filter((i) => i.id !== id);
-      });
+      setItems((prev) => prev.filter((i) => i.id !== id));
 
       try {
         const res = await fetch('/aicrm/api/approvals', {
@@ -76,7 +70,7 @@ export default function ApprovalQueueAdapter() {
         }
       } catch (e) {
         // Roll the row back so the user can see the decision did not land.
-        if (removed) setItems((prev) => [removed as ApprovalItem, ...prev]);
+        if (removed) setItems((prev) => [removed, ...prev]);
         setError(e instanceof Error ? e.message : 'Could not save that decision');
       } finally {
         setPendingIds((prev) => {
@@ -86,7 +80,7 @@ export default function ApprovalQueueAdapter() {
         });
       }
     },
-    [pendingIds],
+    [items, pendingIds],
   );
 
   const onApprove = useCallback((id: string) => void decide(id, 'approved'), [decide]);
@@ -98,12 +92,12 @@ export default function ApprovalQueueAdapter() {
 
   if (state === 'error') {
     return (
-      <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+      <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
         <p className="font-medium">Could not load the approval queue.</p>
         <p className="mt-1">{error}</p>
         <button
           type="button"
-          onClick={() => window.location.reload()}
+          onClick={() => void load()}
           className="mt-3 rounded-md bg-red-600 px-3 py-1.5 text-white hover:bg-red-700"
         >
           Retry
@@ -116,7 +110,7 @@ export default function ApprovalQueueAdapter() {
     <div className="space-y-3">
       {/* A failed decision shows here without discarding the rest of the queue. */}
       {error ? (
-        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+        <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           {error}
         </div>
       ) : null}

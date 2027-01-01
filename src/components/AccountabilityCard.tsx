@@ -92,8 +92,15 @@ export default function AccountabilityCard({ days = 30 }: Props) {
     setError(null);
     try {
       const res = await fetch(`/api/insights/accountability?days=${days}`, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setData((await res.json()) as ReportPayload);
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        const serverErr =
+          body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string'
+            ? (body as { error: string }).error
+            : null;
+        throw new Error(serverErr || `Request failed (${res.status})`);
+      }
+      setData(body as ReportPayload);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load');
     } finally {
@@ -132,9 +139,19 @@ export default function AccountabilityCard({ days = 30 }: Props) {
       </div>
 
       {error && (
-        <p className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          Could not load accountability report: {error}
-        </p>
+        <div
+          role="alert"
+          className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
+          <span>Could not load accountability report: {error}</span>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="rounded border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+          >
+            Retry
+          </button>
+        </div>
       )}
 
       {!error && loading && !data && (

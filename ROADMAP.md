@@ -1,6 +1,6 @@
 # Long-Term Structural Roadmap
 
-> Last reconciled with the code: 2026-12-06 (v0.14.0). Items marked ✅ were verified
+> Last reconciled with the code: 2027-01-01 (v0.14.78). Items marked ✅ were verified
 > against a live build or a green test run, not carried forward from an older note.
 
 ## Phase 0: Hardening & Trust (v0.14.x) — 🔄 IN PROGRESS
@@ -88,7 +88,7 @@ Added after the 2026-12-06 audit found the service down, `npm install` failing,
 ### Phase 3.1 — Competitor-synthesis gaps (from the 2026-12-09 7-product walkthrough)
 
 Source: Follow Up Boss, kvCORE, GoHighLevel, HubSpot, BoomTown, Wise Agent, LionDesk.
-Canonical matrix lives in `aicrm/docs/PARITY.md` (do not duplicate the catalog here).
+Canonical matrix lives in `docs/parity/PARITY.md` (do not duplicate the catalog here).
 Gaps cluster in **craft** (HubSpot-quality empty states, tooltips, onboarding) and
 **operational reporting** (BoomTown-style accountability).
 
@@ -107,10 +107,9 @@ Priority order:
    done v0.14.50.
 5. **[P2] Unified Inbox density verification vs FUB** — confirm information density
    parity; adjust layout only where a measured gap exists.
-6. **[P3] HubSpot-style craft pass** — empty states, contextual tooltips, first-run
-   onboarding. Not a feature; it is what makes the existing features legible.
-   Partial 2026-12-28: empty-state next-action hints on contacts list, contact
-   detail activity, Accountability card.
+6. **[x] HubSpot-style craft pass** — empty-state next-action hints, contextual
+   icon-button labels/tooltips, first-run onboarding (`OnboardingTour`, `SetupChecklistCard`),
+   inline two-step delete confirmations, and accessible error banners completed in v0.14.78.
 
 **One UI by Default (Robert's Dec 18 FINAL ruling, 22:41 — supersedes the old
 Advanced-toggle doctrine):** default is ONE user interface. The coreconsole-only
@@ -134,7 +133,7 @@ mental model; differentiators are additional tabs/sections, not a second mode.
 - [ ] Full competitor feature parity across the **seven-product set**
   *(was "Full Lofty feature parity" — **Lofty is not in the owner's competitor set**.
   The set is Follow Up Boss, kvCORE, GoHighLevel, HubSpot, BoomTown, Wise Agent,
-  LionDesk; canonical in `aicrm/docs/PARITY.md`. The live matrix with per-element
+  LionDesk; canonical in `docs/parity/PARITY.md`. The live matrix with per-element
   status lives there, ~20 rows still `DRAFT-UNVERIFIED` pending competitor account
   access. Do not rebuild the catalog here.)*
 
@@ -152,20 +151,16 @@ mental model; differentiators are additional tabs/sections, not a second mode.
 - [ ] PostgreSQL production deployment (adapter ready, needs hosted DB + `prisma migrate deploy`)
 - [ ] Redis-based rate limiting for multi-instance deployments
 
-### Structural refactors worth scheduling (from the 2026-12-06 code pass)
-- **Dashboard consolidation.** `src/app/page.tsx` mounts 5 managers while 33 components
-  exist; the rest are reachable only through scattered entry points. Rank by user value
-  and group the long tail into tabs so the highest-value capability is the easiest to
-  reach, and so a planned/backend feature is never missing its UI.
-- **Collapse the HyperNexus surface.** `hypernexus/`, `swarm`, `kernel`, `tools`, and
-  `workflows` are five overlapping entry points (`/api/hypernexus/*` is 6 routes).
-  One conceptual console with sub-panels would cut both the API and the UI surface.
-- **`src/lib/listing-{providers,status,sync}.ts` and `src/lib/delivery.ts` vs
-  `src/lib/delivery/`** — duplicate layering. Merge the file/module split so there is
-  one obvious home per concern.
-- **Port to a typed contract layer.** 51 API routes hand-roll request validation; a
-  single zod-based input layer would remove a whole class of silent no-ops and
-  malformed-input bugs before they reach the UI.
+### Structural refactors (reconciled 2027-01-01, v0.14.78)
+- [x] **Dashboard consolidation.** Completed in v0.14.10–0.14.78: `DashboardShell` mounts
+  all 5 sections and all 57 `src/components/*.tsx` panels are reachable (`0` unmounted components).
+- [x] **Consolidate HyperNexus surface.** Consolidated under the `hn-console` tab and unified
+  `/api/hypernexus/*` routes in `DashboardShell`.
+- [ ] **`src/lib/listing-{providers,status,sync}.ts` and legacy `src/lib/delivery.ts` wrapper** —
+  optional cleanup to fold legacy re-exports into `src/lib/listing-sync.ts` and `src/lib/delivery/`.
+- [x] **Typed input-validation layer.** Centralized pure validators added in `src/lib/crm/validate.ts`
+  (v0.14.78, 22 unit tests) and `src/lib/auth/validate.ts` (v0.14.78), adopted across
+  CRM and auth routes without adding extra runtime dependencies.
 
 ## Phase 6: Telephony & WebRTC Hooks
 - [ ] Implement database tables for telephony states, call logs, and transcriptions.

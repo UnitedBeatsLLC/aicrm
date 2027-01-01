@@ -36,13 +36,13 @@ export default function FunnelBuilder({ tenantId }: { tenantId: string }) {
   const fetchFunnels = useCallback(async () => {
     try {
       setLoadError(null);
-      const res = await fetch(`/api/funnels?tenantId=${tenantId}`);
+      const res = await fetch(`/api/funnels?tenantId=${encodeURIComponent(tenantId)}`);
       if (!res.ok) {
         setLoadError(await readError(res, "Failed to load funnels."));
         return;
       }
-      const data = await res.json();
-      setFunnels(data.funnels ?? []);
+      const data = await res.json().catch(() => ({}));
+      setFunnels(Array.isArray(data?.funnels) ? data.funnels : []);
     } catch (error) {
       console.error(error);
       setLoadError("Network error while loading funnels.");
@@ -54,14 +54,14 @@ export default function FunnelBuilder({ tenantId }: { tenantId: string }) {
     const loadData = async () => {
       try {
         setLoadError(null);
-        const res = await fetch(`/api/funnels?tenantId=${tenantId}`);
+        const res = await fetch(`/api/funnels?tenantId=${encodeURIComponent(tenantId)}`);
         if (!res.ok) {
           const msg = await readError(res, "Failed to load funnels.");
           if (isMounted) setLoadError(msg);
           return;
         }
-        const data = await res.json();
-        if (isMounted) setFunnels(data.funnels ?? []);
+        const data = await res.json().catch(() => ({}));
+        if (isMounted) setFunnels(Array.isArray(data?.funnels) ? data.funnels : []);
       } catch (error) {
         console.error(error);
         if (isMounted) setLoadError("Network error while loading funnels.");
@@ -73,7 +73,8 @@ export default function FunnelBuilder({ tenantId }: { tenantId: string }) {
 
   const handleCreateFunnel = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newFunnelName.trim()) return;
+    const trimmedName = newFunnelName.trim();
+    if (!trimmedName) return;
 
     setIsLoading(true);
     setActionError(null);
@@ -81,7 +82,7 @@ export default function FunnelBuilder({ tenantId }: { tenantId: string }) {
       const res = await fetch("/api/funnels", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenantId, name: newFunnelName }),
+        body: JSON.stringify({ tenantId, name: trimmedName }),
       });
 
       if (!res.ok) {

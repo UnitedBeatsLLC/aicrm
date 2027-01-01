@@ -1,16 +1,21 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Building2, Mail, Lock, User, UserPlus } from 'lucide-react';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const inviteToken = (searchParams.get('invite') || '').trim();
+  const invitedEmail = (searchParams.get('email') || '').trim().toLowerCase();
+  const isInvited = inviteToken.length > 0 && inviteToken.length <= 256;
+
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(invitedEmail);
   const [password, setPassword] = useState('');
   const [brokerageName, setBrokerageName] = useState('');
   const [error, setError] = useState('');
@@ -47,7 +52,8 @@ export default function RegisterPage() {
           name: trimmedName,
           email: trimmedEmail,
           password,
-          brokerageName: trimmedBrokerage || undefined,
+          brokerageName: isInvited ? undefined : trimmedBrokerage || undefined,
+          inviteToken: isInvited ? inviteToken : undefined,
         }),
       });
 
@@ -75,13 +81,28 @@ export default function RegisterPage() {
             <Building2 className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-2xl font-bold text-gray-900">Create your account</h1>
-          <p className="text-gray-600 mt-1">Set up your brokerage on AiCRM</p>
+          <p className="text-gray-600 mt-1">
+            {isInvited
+              ? 'Accept your team invitation to join your brokerage on AiCRM'
+              : 'Set up your brokerage on AiCRM'}
+          </p>
         </div>
 
         <form
           onSubmit={handleSubmit}
           className="bg-surface rounded-xl shadow-sm border border-gray-200 p-6 space-y-4"
         >
+          {isInvited && !error && (
+            <div
+              role="status"
+              className="bg-blue-50 border border-blue-200 text-blue-700 px-4 py-3 rounded-lg text-sm"
+            >
+              {invitedEmail
+                ? `You were invited to join a brokerage as ${invitedEmail}. Complete the form below to activate your account.`
+                : 'You were invited to join a brokerage. Complete the form below to activate your account.'}
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"
@@ -152,24 +173,26 @@ export default function RegisterPage() {
             </div>
           </div>
 
-          <div>
-            <label htmlFor="register-brokerage" className="block text-sm font-medium text-gray-700 mb-1">
-              Brokerage Name <span className="text-gray-400">(optional)</span>
-            </label>
-            <div className="relative">
-              <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input
-                id="register-brokerage"
-                name="organization"
-                type="text"
-                autoComplete="organization"
-                value={brokerageName}
-                onChange={(e) => setBrokerageName(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-                placeholder="Excel Legacy Realty Group"
-              />
+          {!isInvited && (
+            <div>
+              <label htmlFor="register-brokerage" className="block text-sm font-medium text-gray-700 mb-1">
+                Brokerage Name <span className="text-gray-400">(optional)</span>
+              </label>
+              <div className="relative">
+                <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input
+                  id="register-brokerage"
+                  name="organization"
+                  type="text"
+                  autoComplete="organization"
+                  value={brokerageName}
+                  onChange={(e) => setBrokerageName(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                  placeholder="Excel Legacy Realty Group"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <button
             type="submit"
@@ -177,7 +200,7 @@ export default function RegisterPage() {
             className="w-full bg-blue-600 text-white py-2.5 rounded-lg font-medium hover:bg-blue-700 transition disabled:opacity-50 flex items-center justify-center gap-2"
           >
             <UserPlus className="w-4 h-4" />
-            {loading ? 'Creating account...' : 'Create account'}
+            {loading ? 'Creating account...' : isInvited ? 'Join brokerage' : 'Create account'}
           </button>
 
           <p className="text-center text-sm text-gray-600">
@@ -189,5 +212,19 @@ export default function RegisterPage() {
         </form>
       </div>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center text-gray-400">
+          Loading...
+        </div>
+      }
+    >
+      <RegisterForm />
+    </Suspense>
   );
 }

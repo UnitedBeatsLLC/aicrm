@@ -4,6 +4,7 @@ import { decrypt } from '@/lib/encryption';
 import { createProviderClient, SYSTEM_PROMPTS, CompletionResponse } from '@/lib/llm/providers';
 import { rateLimit, getClientIp } from '@/lib/rate-limit';
 import { requirePermission } from '@/lib/auth/session-guard';
+import { isPlainObject } from '@/lib/auth/validate';
 import {
   createLocalProviderClient,
   LocalProvider,
@@ -179,19 +180,68 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    let body: RouterRequest;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
 
-    if (!body.task) {
+    if (!isPlainObject(rawBody)) {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+
+    if (typeof rawBody.task !== 'string' || !rawBody.task.trim()) {
       return NextResponse.json(
         { error: 'Task description is required' },
         { status: 400 }
       );
     }
+
+    const trimmedTask = rawBody.task.trim();
+    if (trimmedTask.length > 10000) {
+      return NextResponse.json(
+        { error: 'Task description must be 10000 characters or fewer' },
+        { status: 400 }
+      );
+    }
+
+    let preferredModel: string | undefined;
+    if (rawBody.preferredModel !== undefined && rawBody.preferredModel !== null && rawBody.preferredModel !== '') {
+      if (typeof rawBody.preferredModel !== 'string' || rawBody.preferredModel.trim().length > 100) {
+        return NextResponse.json(
+          { error: 'preferredModel must be a string of 100 characters or fewer' },
+          { status: 400 }
+        );
+      }
+      preferredModel = rawBody.preferredModel.trim() || undefined;
+    }
+
+    if (rawBody.execute !== undefined && typeof rawBody.execute !== 'boolean') {
+      return NextResponse.json(
+        { error: 'execute must be a boolean' },
+        { status: 400 }
+      );
+    }
+
+    let systemPrompt: string | undefined;
+    if (rawBody.systemPrompt !== undefined && rawBody.systemPrompt !== null && rawBody.systemPrompt !== '') {
+      if (typeof rawBody.systemPrompt !== 'string' || rawBody.systemPrompt.length > 10000) {
+        return NextResponse.json(
+          { error: 'systemPrompt must be a string of 10000 characters or fewer' },
+          { status: 400 }
+        );
+      }
+      systemPrompt = rawBody.systemPrompt;
+    }
+
+    const body: RouterRequest = {
+      task: trimmedTask,
+      context: rawBody.context,
+      preferredModel,
+      execute: rawBody.execute,
+      systemPrompt,
+    };
 
     const requiredTier = evaluateTaskComplexity(body.task);
     const shouldExecute = body.execute !== false;

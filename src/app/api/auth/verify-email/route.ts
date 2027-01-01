@@ -84,8 +84,8 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const token = new URL(request.url).searchParams.get('token');
 
-  if (!token) {
-    return NextResponse.json({ error: 'Token is required' }, { status: 400 });
+  if (!token || token.length > 256) {
+    return NextResponse.json({ error: 'Invalid verification token' }, { status: 400 });
   }
 
   try {
@@ -93,7 +93,15 @@ export async function GET(request: NextRequest) {
       where: { token },
     });
 
-    if (!record || record.expires < new Date()) {
+    if (!record) {
+      return NextResponse.json(
+        { error: 'Invalid or expired verification token' },
+        { status: 400 }
+      );
+    }
+
+    if (record.expires < new Date()) {
+      await prisma.verificationToken.deleteMany({ where: { token } }).catch(() => {});
       return NextResponse.json(
         { error: 'Invalid or expired verification token' },
         { status: 400 }

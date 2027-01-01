@@ -27,6 +27,9 @@ export async function GET(
   if (auth instanceof NextResponse) return auth;
   const session = auth.session;
   const { id } = await params;
+  if (typeof id !== 'string' || !id.trim() || id.length > 128) {
+    return NextResponse.json({ error: 'Invalid document id' }, { status: 400 });
+  }
 
   try {
     const doc = await prisma.document.findFirst({
@@ -43,10 +46,24 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid file key' }, { status: 400 });
     }
 
-    const bytes = await readFile(resolved);
+    let bytes: Buffer;
+    try {
+      bytes = await readFile(resolved);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+        return NextResponse.json({ error: 'Attached file not found on disk' }, { status: 404 });
+      }
+      throw err;
+    }
+
     const ext = path.extname(doc.fileKey).slice(1).toLowerCase();
     const contentType = MIME_BY_EXT[ext] || 'application/octet-stream';
-    const safeName = (doc.fileName || doc.fileKey).replace(/"/g, '');
+    const safeName =
+      (doc.fileName || doc.fileKey)
+        .replace(/[\r\n\x00-\x1f\x7f"\\]/g, '')
+        .replace(/[^\x20-\x7e]+/g, '_')
+        .trim()
+        .slice(0, 200) || 'document';
 
     return new NextResponse(new Uint8Array(bytes), {
       headers: {

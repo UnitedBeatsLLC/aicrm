@@ -38,13 +38,24 @@ const PUBLIC_PATHS = [
   // an oversight: without it, infrastructure has nothing to probe.
   '/api/health',
   '/api/webhooks/mls',
+  // OAuth redirect callback is cryptographically guarded by HMAC-SHA256 signed
+  // state (`verifyOAuthState`) and may arrive without a valid session cookie.
+  '/api/social/callback',
 ];
+
+// Strict pattern allowlist for public click-tracking redirects hit by end users
+// clicking links in emails/SMS. Intentionally exact — NEVER allow `/api/links/`
+// by prefix, because `/api/links` and `/api/links/[id]` require authentication.
+const PUBLIC_PATH_PATTERNS = [/^\/api\/links\/[^/]+\/redirect$/];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Allow public paths
-  if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
+  // Allow public paths (exact match or path segment boundary)
+  if (
+    PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ||
+    PUBLIC_PATH_PATTERNS.some((pattern) => pattern.test(pathname))
+  ) {
     return NextResponse.next();
   }
 

@@ -31,7 +31,7 @@ describe('auth validation helpers', () => {
     });
   });
 
-  it('validates registration inputs including optional brokerage name', () => {
+  it('validates registration inputs including optional brokerage name and invite token', () => {
     expect(parseRegisterInput('bad').ok).toBe(false);
     expect(
       parseRegisterInput({ name: '   ', email: 'a@b.com', password: 'password123' }).ok
@@ -41,6 +41,12 @@ describe('auth validation helpers', () => {
     ).toBe(false);
     expect(
       parseRegisterInput({ name: 'Jane', email: 'jane@realty.com', password: 'short' }).ok
+    ).toBe(false);
+    expect(
+      parseRegisterInput({ name: 'Jane', email: 'jane@realty.com', password: 'password123', inviteToken: 123 }).ok
+    ).toBe(false);
+    expect(
+      parseRegisterInput({ name: 'Jane', email: 'jane@realty.com', password: 'password123', inviteToken: 'x'.repeat(257) }).ok
     ).toBe(false);
     expect(
       parseRegisterInput({
@@ -56,6 +62,7 @@ describe('auth validation helpers', () => {
         email: 'jane@realty.com',
         password: 'password123',
         brokerageName: null,
+        inviteToken: null,
       },
     });
     expect(
@@ -64,6 +71,7 @@ describe('auth validation helpers', () => {
         email: 'jane@realty.com',
         password: 'password123',
         brokerageName: '  Excel Realty  ',
+        inviteToken: '  inv-token-123  ',
       })
     ).toEqual({
       ok: true,
@@ -72,6 +80,7 @@ describe('auth validation helpers', () => {
         email: 'jane@realty.com',
         password: 'password123',
         brokerageName: 'Excel Realty',
+        inviteToken: 'inv-token-123',
       },
     });
   });

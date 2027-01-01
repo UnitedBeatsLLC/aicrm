@@ -82,9 +82,14 @@ export default function CustomReportBuilder({}: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [savedReports, setSavedReports] = useState<SavedReport[]>([]);
+  const [savedError, setSavedError] = useState<string | null>(null);
   const [saveName, setSaveName] = useState('');
   const [saving, setSaving] = useState(false);
-  const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [saveOk, setSaveOk] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Restore the last-used config from localStorage.
   useEffect(() => {
@@ -101,13 +106,16 @@ export default function CustomReportBuilder({}: Props) {
   }, []);
 
   const loadSaved = useCallback(async () => {
+    setSavedError(null);
     try {
       const res = await fetch('/api/reports/saved', { credentials: 'include' });
-      if (!res.ok) return;
-      const body = await res.json();
-      setSavedReports(body.reports ?? []);
-    } catch {
-      // saved reports list is non-critical
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error((body as { error?: string })?.error ?? `Failed to load saved reports (${res.status})`);
+      }
+      setSavedReports(Array.isArray((body as { reports?: unknown })?.reports) ? (body as { reports: SavedReport[] }).reports : []);
+    } catch (e) {
+      setSavedError(e instanceof Error ? e.message : 'Failed to load saved reports');
     }
   }, []);
 
@@ -115,26 +123,28 @@ export default function CustomReportBuilder({}: Props) {
     void loadSaved();
   }, [loadSaved]);
 
-  const load = useCallback(async () => {
+  const fetchReport = useCallback(async (dim: string, met: string, win: string) => {
     setLoading(true);
     setError(null);
     try {
       const res = await fetch(
-        `/api/insights/custom-report?dimension=${dimension}&metric=${metric}&days=${days}`,
+        `/api/insights/custom-report?dimension=${encodeURIComponent(dim)}&metric=${encodeURIComponent(met)}&days=${encodeURIComponent(win)}`,
         { credentials: 'include' }
       );
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body.error ?? `Request failed (${res.status})`);
+        throw new Error((body as { error?: string })?.error ?? `Request failed (${res.status})`);
       }
       setData(await res.json());
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ dimension, metric, days }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ dimension: dim, metric: met, days: win }));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load report');
     } finally {
       setLoading(false);
     }
-  }, [dimension, metric, days]);
+  }, []);
+
+  const load = useCallback(() => fetchReport(dimension, metric, days), [fetchReport, dimension, metric, days]);
 
   useEffect(() => {
     void load();
@@ -145,7 +155,8 @@ export default function CustomReportBuilder({}: Props) {
     const name = saveName.trim();
     if (!name) return;
     setSaving(true);
-    setSaveMsg(null);
+    setSaveOk(null);
+    setSaveError(null);
     try {
       const res = await fetch('/api/reports/saved', {
         method: 'POST',
@@ -158,33 +169,57 @@ export default function CustomReportBuilder({}: Props) {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error ?? `Save failed (${res.status})`);
+        throw new Error((err as { error?: string })?.error ?? `Save failed (${res.status})`);
       }
       setSaveName('');
-      setSaveMsg('Report saved.');
+      setSaveOk('Report saved.');
       await loadSaved();
     } catch (e) {
-      setSaveMsg(e instanceof Error ? e.message : 'Failed to save report');
+      setSaveError(e instanceof Error ? e.message : 'Failed to save report');
     } finally {
       setSaving(false);
     }
   }, [saveName, dimension, metric, days, loadSaved]);
 
-  const loadReport = useCallback((r: SavedReport) => {
-    if (r.config.dimension) setDimension(r.config.dimension);
-    if (r.config.metric) setMetric(r.config.metric);
-    if (r.config.days) setDays(String(r.config.days));
-    setSaveMsg(null);
-  }, []);
+  const loadReport = useCallback(
+    (r: SavedReport) => {
+      const nextDim = r.config.dimension ?? dimension;
+      const nextMet = r.config.metric ?? metric;
+      const nextDays = r.config.days ? String(r.config.days) : days;
+      setDimension(nextDim);
+      setMetric(nextMet);
+      setDays(nextDays);
+      setSaveOk(null);
+      setSaveError(null);
+      void fetchReport(nextDim, nextMet, nextDays);
+    },
+    [dimension, metric, days, fetchReport]
+  );
 
-  const deleteReport = useCallback(async (id: string) => {
-    try {
-      await fetch(`/api/reports/saved/${id}`, { method: 'DELETE', credentials: 'include' });
-      await loadSaved();
-    } catch {
-      // best-effort
-    }
-  }, [loadSaved]);
+  const deleteReport = useCallback(
+    async (id: string) => {
+      setDeletingId(id);
+      setDeleteError(null);
+      setSaveOk(null);
+      try {
+        const res = await fetch(`/api/reports/saved/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          credentials: 'include',
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error((err as { error?: string })?.error ?? `Delete failed (${res.status})`);
+        }
+        setConfirmDeleteId(null);
+        await loadSaved();
+      } catch (e) {
+        setDeleteError(e instanceof Error ? e.message : 'Failed to delete saved report');
+      } finally {
+        setDeletingId(null);
+      }
+    },
+    [loadSaved]
+  );
 
   return (
     <div className="p-4 space-y-4">
@@ -238,7 +273,9 @@ export default function CustomReportBuilder({}: Props) {
         <button
           type="button"
           onClick={() => void load()}
-          className="rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+          disabled={loading}
+          title={loading ? 'Running report…' : 'Run report with selected filters'}
+          className="rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
         >
           {loading ? 'Loading…' : 'Run'}
         </button>
@@ -248,8 +285,15 @@ export default function CustomReportBuilder({}: Props) {
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="text"
+          aria-label="Saved report name"
           value={saveName}
           onChange={(e) => setSaveName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && saveName.trim() && !saving) {
+              e.preventDefault();
+              void saveReport();
+            }
+          }}
           placeholder="Report name…"
           className="rounded border border-gray-200 px-2 py-1.5 text-xs w-48"
         />
@@ -257,30 +301,100 @@ export default function CustomReportBuilder({}: Props) {
           type="button"
           onClick={() => void saveReport()}
           disabled={saving || !saveName.trim()}
+          title={!saveName.trim() ? 'Enter a name to save this report' : 'Save current report configuration'}
           className="rounded border border-gray-200 px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-40"
         >
           {saving ? 'Saving…' : 'Save report'}
         </button>
-        {saveMsg && <span className="text-xs text-green-600">{saveMsg}</span>}
+        {saveOk && <span role="status" className="text-xs text-green-600">{saveOk}</span>}
+        {saveError && <span role="alert" className="text-xs text-red-600">{saveError}</span>}
       </div>
+
+      {savedError && (
+        <div role="alert" className="flex items-center gap-2 text-xs text-red-600">
+          <span>{savedError}</span>
+          <button
+            type="button"
+            onClick={() => void loadSaved()}
+            className="text-blue-600 hover:underline font-medium"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {deleteError && (
+        <p role="alert" className="text-xs text-red-600">
+          {deleteError}
+        </p>
+      )}
 
       {savedReports.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[10px] text-gray-500">Saved:</span>
           {savedReports.map((r) => (
             <span key={r.id} className="inline-flex items-center gap-1 rounded border border-gray-200 px-2 py-1 text-xs">
-              <button type="button" onClick={() => loadReport(r)} className="text-blue-600 hover:underline">
-                {r.name}
-              </button>
-              <button type="button" onClick={() => void deleteReport(r.id)} className="text-gray-400 hover:text-red-500" title="Delete">
-                ×
-              </button>
+              {confirmDeleteId === r.id ? (
+                <>
+                  <span className="text-red-700">Delete &ldquo;{r.name}&rdquo;?</span>
+                  <button
+                    type="button"
+                    disabled={deletingId === r.id}
+                    onClick={() => void deleteReport(r.id)}
+                    className="text-red-600 hover:underline font-medium disabled:opacity-50"
+                  >
+                    {deletingId === r.id ? 'Deleting…' : 'Confirm'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingId === r.id}
+                    onClick={() => setConfirmDeleteId(null)}
+                    className="text-gray-500 hover:underline"
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => loadReport(r)}
+                    aria-label={`Run saved report ${r.name}`}
+                    className="text-blue-600 hover:underline"
+                  >
+                    {r.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDeleteId(r.id);
+                      setDeleteError(null);
+                    }}
+                    aria-label={`Delete saved report ${r.name}`}
+                    title={`Delete ${r.name}`}
+                    className="text-gray-400 hover:text-red-500"
+                  >
+                    ×
+                  </button>
+                </>
+              )}
             </span>
           ))}
         </div>
       )}
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && (
+        <div role="alert" className="flex items-center gap-3 text-sm text-red-600">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="text-xs font-medium text-blue-600 hover:underline"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Report table */}
       {data && (

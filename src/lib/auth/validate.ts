@@ -19,6 +19,7 @@ export interface ParsedRegisterInput {
   password: string;
   name: string;
   brokerageName: string | null;
+  inviteToken: string | null;
 }
 
 export interface ParsedEmailInput {
@@ -100,9 +101,21 @@ export function parseRegisterInput(body: unknown): AuthValidationResult<ParsedRe
     brokerageName = trimmed || null;
   }
 
+  let inviteToken: string | null = null;
+  if (body.inviteToken !== undefined && body.inviteToken !== null) {
+    if (typeof body.inviteToken !== 'string') {
+      return { ok: false, error: 'Invitation token must be a string' };
+    }
+    const trimmedInvite = body.inviteToken.trim();
+    if (trimmedInvite.length > 256) {
+      return { ok: false, error: 'Invalid invitation token' };
+    }
+    inviteToken = trimmedInvite || null;
+  }
+
   return {
     ok: true,
-    data: { email, password, name, brokerageName },
+    data: { email, password, name, brokerageName, inviteToken },
   };
 }
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requireBrokerageSession, requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
+import { isPlainObject } from '@/lib/auth/validate';
 import { resolveRoleGrants, type PermissionModule, type PermissionAction, type RoleGrants } from '@/lib/auth/permissions';
 import {
   BUILTIN_ROLE_GRANTS,
@@ -26,35 +27,40 @@ export async function GET() {
   const auth = await requireBrokerageSession();
   if (auth instanceof NextResponse) return auth;
 
-  const tenantId = await sessionTenantId();
-  if (!tenantId) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  try {
+    const tenantId = await sessionTenantId();
+    if (!tenantId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { rolePermissions: true },
+    });
+
+    const stored = tenant?.rolePermissions ?? null;
+
+    const roles = Object.keys(BUILTIN_ROLE_GRANTS).map((role) => ({
+      role,
+      grants: effectivePermissions(role, resolveRoleGrants(stored, role)),
+      isCustom: resolveRoleGrants(stored, role) != null,
+    }));
+
+    return NextResponse.json({
+      modules: PERMISSION_MODULES,
+      actions: PERMISSION_ACTIONS,
+      matrix: capabilityMatrix(),
+      roles,
+      appendOnly: [
+        { module: 'audit', action: 'create' },
+        { module: 'audit', action: 'update' },
+        { module: 'audit', action: 'delete' },
+      ],
+    });
+  } catch (error) {
+    console.error('Error fetching role permissions:', error);
+    return NextResponse.json({ error: 'Failed to load role permissions' }, { status: 500 });
   }
-
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { rolePermissions: true },
-  });
-
-  const stored = tenant?.rolePermissions ?? null;
-
-  const roles = Object.keys(BUILTIN_ROLE_GRANTS).map((role) => ({
-    role,
-    grants: effectivePermissions(role, resolveRoleGrants(stored, role)),
-    isCustom: resolveRoleGrants(stored, role) != null,
-  }));
-
-  return NextResponse.json({
-    modules: PERMISSION_MODULES,
-    actions: PERMISSION_ACTIONS,
-    matrix: capabilityMatrix(),
-    roles,
-    appendOnly: [
-      { module: 'audit', action: 'create' },
-      { module: 'audit', action: 'update' },
-      { module: 'audit', action: 'delete' },
-    ],
-  });
 }
 
 /**
@@ -84,22 +90,25 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  if (body == null || typeof body !== 'object' || Array.isArray(body)) {
-    return NextResponse.json({ error: 'Body must be an object of role grants' }, { status: 400 });
+  if (!isPlainObject(body) || Object.keys(body).length === 0) {
+    return NextResponse.json(
+      { error: 'Body must be a non-empty object of role grants' },
+      { status: 400 }
+    );
   }
 
   // Validate every entry against the capability matrix.
   const validated: Record<string, RoleGrants> = {};
-  for (const [role, grants] of Object.entries(body as Record<string, unknown>)) {
+  for (const [role, grants] of Object.entries(body)) {
     if (!Object.prototype.hasOwnProperty.call(BUILTIN_ROLE_GRANTS, role)) {
       return NextResponse.json({ error: `Unknown role: ${role}` }, { status: 400 });
     }
-    if (grants == null || typeof grants !== 'object' || Array.isArray(grants)) {
+    if (!isPlainObject(grants)) {
       return NextResponse.json({ error: `Grants for '${role}' must be an object` }, { status: 400 });
     }
 
     const clean: RoleGrants = {};
-    for (const [mod, actions] of Object.entries(grants as Record<string, unknown>)) {
+    for (const [mod, actions] of Object.entries(grants)) {
       if (!(PERMISSION_MODULES as string[]).includes(mod)) {
         return NextResponse.json({ error: `Unknown module: ${mod}` }, { status: 400 });
       }
@@ -119,18 +128,24 @@ export async function PUT(request: NextRequest) {
     validated[role] = clean;
   }
 
-  // Merge with existing overrides — roles not in the body keep theirs.
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { rolePermissions: true },
-  });
-  const existing = (tenant?.rolePermissions ?? {}) as Record<string, RoleGrants>;
-  const merged: Record<string, RoleGrants> = { ...existing, ...validated };
+  try {
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { rolePermissions: true },
+    });
+    const existing = isPlainObject(tenant?.rolePermissions)
+      ? (tenant.rolePermissions as Record<string, RoleGrants>)
+      : {};
+    const merged: Record<string, RoleGrants> = { ...existing, ...validated };
 
-  await prisma.tenant.update({
-    where: { id: tenantId },
-    data: { rolePermissions: merged as object },
-  });
+    await prisma.tenant.update({
+      where: { id: tenantId },
+      data: { rolePermissions: merged as object },
+    });
 
-  return NextResponse.json({ ok: true, roles: merged });
+    return NextResponse.json({ ok: true, roles: merged });
+  } catch (error) {
+    console.error('Error updating role permissions:', error);
+    return NextResponse.json({ error: 'Failed to update role permissions' }, { status: 500 });
+  }
 }

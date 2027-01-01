@@ -3,6 +3,7 @@ import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
 import { sendEmail } from '@/lib/mailer';
 import { buildAuthUrl, isPlainObject, normalizeEmail } from '@/lib/auth/validate';
+import { formatInviteIdentifier } from '@/lib/auth/invite-token';
 import crypto from 'crypto';
 
 /**
@@ -64,13 +65,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Generate invite token (24h expiry)
+    const requestedTeamId =
+      typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim() : null;
+
+    // Generate invite token (24h expiry) scoped to brokerage + optional team
     const token = crypto.randomBytes(32).toString('hex');
     const expires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const identifier = formatInviteIdentifier(session.brokerageId, requestedTeamId, email);
 
     await prisma.verificationToken.create({
       data: {
-        identifier: `invite:${email}`,
+        identifier,
         token,
         expires,
       },
@@ -90,7 +95,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (!sent.success) {
-      await prisma.verificationToken.deleteMany({ where: { identifier: `invite:${email}`, token } });
+      await prisma.verificationToken.deleteMany({ where: { identifier, token } });
       return NextResponse.json(
         { error: 'Failed to send invitation email' },
         { status: 502 }

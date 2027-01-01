@@ -101,13 +101,23 @@ export default function ToolCatalog() {
       {error && (
         <div
           role={isRequestError ? 'alert' : 'status'}
-          className={`p-3 rounded-lg border text-sm ${
+          className={`p-3 rounded-lg border text-sm flex flex-wrap items-center justify-between gap-2 ${
             isRequestError
               ? 'bg-red-50 border-red-200 text-red-700'
               : 'bg-amber-50 border-amber-200 text-amber-700'
           }`}
         >
-          {error}
+          <span>{error}</span>
+          {isRequestError && query.trim() && (
+            <button
+              type="button"
+              onClick={(e) => void handleSearch(e)}
+              disabled={loading}
+              className="px-2.5 py-1 text-xs font-medium border border-red-300 bg-white text-red-700 rounded hover:bg-red-100 disabled:opacity-50"
+            >
+              Retry
+            </button>
+          )}
         </div>
       )}
 

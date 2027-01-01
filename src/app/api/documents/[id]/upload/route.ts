@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { mkdir, writeFile } from 'fs/promises';
+import { mkdir, unlink, writeFile } from 'fs/promises';
 import path from 'path';
 import crypto from 'crypto';
 import prisma from '@/lib/db/prisma';
@@ -16,7 +16,11 @@ export async function POST(
   if (auth instanceof NextResponse) return auth;
   const session = auth.session;
   const { id } = await params;
+  if (typeof id !== 'string' || !id.trim() || id.length > 128) {
+    return NextResponse.json({ error: 'Invalid document id' }, { status: 400 });
+  }
 
+  let writtenPath: string | null = null;
   try {
     const existing = await prisma.document.findFirst({
       where: { id, brokerageId: session.brokerageId },
@@ -41,17 +45,20 @@ export async function POST(
     const bytes = Buffer.from(await blob.arrayBuffer());
     // Random prefix avoids collisions and path traversal via the original name.
     const safeName = (blob.name || 'upload').replace(/[^\w.\-]+/g, '_').slice(0, 120);
+    const sanitizedFileName =
+      (blob.name || '').replace(/[\r\n\x00-\x1f\x7f"]/g, '').trim().slice(0, 255) || safeName;
     const storedName = crypto.randomBytes(12).toString('hex') + '_' + safeName;
 
     await mkdir(UPLOAD_ROOT, { recursive: true });
-    await writeFile(path.join(UPLOAD_ROOT, storedName), bytes);
+    writtenPath = path.join(UPLOAD_ROOT, storedName);
+    await writeFile(writtenPath, bytes);
 
     const fileUrl = '/api/documents/' + id + '/file';
     const document = await prisma.document.update({
       where: { id },
       data: {
         fileUrl,
-        fileName: blob.name || safeName,
+        fileName: sanitizedFileName,
         fileKey: storedName,
         fileSize: blob.size,
       },
@@ -62,9 +69,13 @@ export async function POST(
         agent: { select: { id: true, firstName: true, lastName: true } },
       },
     });
+    writtenPath = null;
 
     return NextResponse.json({ document });
   } catch (error) {
+    if (writtenPath) {
+      await unlink(writtenPath).catch(() => {});
+    }
     console.error('Error uploading document file:', error);
     return NextResponse.json({ error: 'Failed to upload file' }, { status: 500 });
   }

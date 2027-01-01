@@ -4,7 +4,7 @@
 
 import React, { useState } from 'react';
 import useSWR from 'swr';
-import { Link2, Plus, Copy, Loader2 } from 'lucide-react';
+import { Link2, Plus, Copy, Loader2, Trash2 } from 'lucide-react';
 import { withBasePath } from '@/lib/base-path';
 
 interface TriggerLink {
@@ -31,6 +31,9 @@ export default function TriggerLinksCard() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   async function handleCreate(e: React.FormEvent) {
@@ -59,7 +62,26 @@ export default function TriggerLinksCard() {
   }
 
   function trackingUrl(link: TriggerLink): string {
-    return withBasePath(`/api/links/${link.id}/redirect`);
+    return withBasePath(`/api/links/${encodeURIComponent(link.id)}/redirect`);
+  }
+
+  async function handleDelete(link: TriggerLink) {
+    setDeletingId(link.id);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`/api/links/${encodeURIComponent(link.id)}`, { method: 'DELETE' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDeleteError((body as { error?: string })?.error || 'Failed to delete trigger link.');
+        return;
+      }
+      setConfirmDeleteId(null);
+      mutate();
+    } catch {
+      setDeleteError('Network error while deleting trigger link.');
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   async function copyTrackingUrl(link: TriggerLink) {
@@ -119,9 +141,12 @@ export default function TriggerLinksCard() {
       {copyError && (
         <p role="alert" className="text-sm text-red-600">{copyError}</p>
       )}
+      {deleteError && (
+        <p role="alert" className="text-sm text-red-600">{deleteError}</p>
+      )}
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground py-8 text-center">Loading links...</p>
+        <p aria-live="polite" className="text-sm text-muted-foreground py-8 text-center">Loading links...</p>
       ) : error ? (
         <div role="alert" className="text-center py-6 space-y-2">
           <p className="text-sm text-red-600">{(error as Error).message}</p>
@@ -163,6 +188,37 @@ export default function TriggerLinksCard() {
                   <Copy className="w-3.5 h-3.5 text-muted-foreground" />
                 )}
               </button>
+              {confirmDeleteId === link.id ? (
+                <div className="flex items-center gap-1 shrink-0" role="group" aria-label={`Confirm deleting ${link.label}`}>
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(link)}
+                    disabled={deletingId === link.id}
+                    className="px-2 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded disabled:opacity-50"
+                  >
+                    {deletingId === link.id ? 'Deleting…' : 'Delete'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(null)}
+                    disabled={deletingId === link.id}
+                    className="px-2 py-1 text-xs font-medium text-gray-700 border border-gray-300 bg-white hover:bg-gray-50 rounded disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(link.id)}
+                  disabled={deletingId === link.id}
+                  className="p-1.5 rounded hover:bg-red-50 text-muted-foreground hover:text-red-600 disabled:opacity-50"
+                  title={`Delete trigger link ${link.label}`}
+                  aria-label={`Delete trigger link ${link.label}`}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           ))}
         </div>

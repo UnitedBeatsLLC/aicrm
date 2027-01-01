@@ -45,26 +45,31 @@ export async function GET() {
   const guard = await requirePermission('settings', 'read');
   if (guard instanceof NextResponse) return guard;
 
-  const tenantId = await sessionTenantId();
-  if (!tenantId) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  try {
+    const tenantId = await sessionTenantId();
+    if (!tenantId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
 
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { id: true, name: true, appName: true, logoUrl: true, primaryColor: true },
-  });
-  if (!tenant) {
-    return NextResponse.json({ error: 'Tenant not found' }, { status: 404 });
-  }
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { id: true, name: true, appName: true, logoUrl: true, primaryColor: true },
+    });
+    if (!tenant) {
+      return NextResponse.json({ error: 'Tenant not found' }, { status: 404 });
+    }
 
-  return NextResponse.json({
-    appName: tenant.appName,
-    logoUrl: tenant.logoUrl,
-    primaryColor: tenant.primaryColor,
-    tenantName: tenant.name,
-    defaultAppName: DEFAULT_APP_NAME,
-  });
+    return NextResponse.json({
+      appName: tenant.appName,
+      logoUrl: tenant.logoUrl,
+      primaryColor: tenant.primaryColor,
+      tenantName: tenant.name,
+      defaultAppName: DEFAULT_APP_NAME,
+    });
+  } catch (error) {
+    console.error('Error fetching tenant branding:', error);
+    return NextResponse.json({ error: 'Failed to load branding' }, { status: 500 });
+  }
 }
 
 /** PATCH /api/settings/branding — set or clear any of the branding fields. */
@@ -91,7 +96,7 @@ export async function PATCH(request: NextRequest) {
   const raw = body as Record<string, unknown>;
   const data: Record<string, string | null> = {};
   for (const field of BRAND_FIELDS) {
-    if (!(field in raw)) continue;
+    if (!Object.prototype.hasOwnProperty.call(raw, field)) continue;
     const value = raw[field];
     if (value === null || value === '') {
       data[field] = null;

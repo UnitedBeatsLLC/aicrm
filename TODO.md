@@ -1,7 +1,6 @@
 # Short-Term TODOs
 
-> Refreshed 2026-12-06 from the running build (v0.14.1), not from memory.
-> Anything marked ✅ was verified this session against a live server or a green test run.
+> Refreshed 2027-01-01 against the running codebase (v0.14.78). Items marked ✅ were verified against tests, static scans, or a live check, not carried forward from memory.
 
 ## 🔴 P0 — Done This Session
 
@@ -82,8 +81,11 @@
       `GET|POST /api/segments`, `SavedViewTabs` on the contacts list.
 - [ ] **Unified Inbox density verification vs Follow Up Boss** — measure first, then
       adjust only where a real information-density gap exists.
-- [ ] **HubSpot-style craft pass** — empty states, contextual tooltips on icon
-      buttons, first-run onboarding. Not new features; makes existing ones legible.
+- [x] **HubSpot-style craft pass** — empty states, contextual tooltips on icon
+      buttons, first-run onboarding (`OnboardingTour`, `SetupChecklistCard`, and
+      Zero-Ambiguity Affordances across CRM panels completed in v0.14.78).
+- [ ] **Trigger workflow execution history in UI** — `GET /api/workflows/[id]/executions`
+      is implemented and scoped; surface per-workflow execution history in `WorkflowManager`.
 
 > **One UI by Default (Robert's Dec 18 FINAL ruling, 22:41 — supersedes the old
 > Advanced-toggle doctrine):** default is ONE user interface. Nothing is hidden under
@@ -207,35 +209,28 @@
 - [ ] Connect the upcoming LEADG AI voice dialer architecture.
 - [ ] Complete frontend visual verification using Playwright.
 
-## Dashboard Consolidation (quantified 2026-12-08 via `knip`)
+## ✅ Dashboard Consolidation (reconciled 2027-01-01, v0.14.78)
 
-The dashboard fragmentation noted in ROADMAP is now **measured**, not estimated:
-`knip` reports **28 unused files**, of which **24 are `src/components/*.tsx`** out of
-33 on disk. These are components that exist and compile but are never imported by any
-page — features built and then never wired into the UI.
+Previously quantified on 2026-12-08 via editor-bundled `knip` when 24 of 33
+`src/components/*.tsx` files appeared unmounted. Consolidated in v0.14.10–0.14.78:
+`DashboardShell` now exposes all 5 sections and mounts every panel on disk.
 
-Representative orphans (see `npx knip` for the full list):
-`AgentAuditPanel`, `ApprovalQueue`, `AssistantPanel`, `CampaignManager`, `ContactList`,
-`CoworkDashboard`, `EngineSelector`, `HelpCenter`, `HelpChat`, `HyperNexusConsole`,
-`HyperNexusDashboard`, `HyperNexusGuide`, `ListingStatusPanel`, `OnboardingTour`,
-`PipelineBoard`, `PropertyManager`, `SegmentsPage`, `SwarmConsole`, `TaskManager`.
-
-Decision for now: **do not delete them.** The directive is nondestructive cleanup, and
-these represent real feature work. The task is to either mount them in a consolidated
-dashboard or archive them with a note saying what they were for — not to silently drop
-work.
-
-- [ ] Decide per component: mount in the unified dashboard, or archive with intent notes.
-- [ ] Reduce the 33 → the set that is genuinely reachable from navigation.
-- [ ] Add a `knip` check to CI so a component that stops being imported is noticed
-      immediately, not months later.
+- [x] **Zero unmounted UI components** — verified 2027-01-01 across all 57
+      `src/components/*.tsx` files (0 unreachable/orphan components).
+- [x] **Action buttons wired truthfully** — 0 dead `onClick` stubs, 0 raw
+      `alert()`/`confirm()` calls, 0 raw `/api/` hrefs, 0 icon buttons missing
+      accessible labels.
+- [ ] **Optional CI `knip` check** — deferred deliberately; `knip` is not a
+      dependency of this repo and does not model Next.js App Router conventions
+      without custom ignore rules (see note above).
 
 ## Dependency hygiene (2026-12-08)
 
 Two phantom dependencies found — imported but never declared, working only via hoisting
 from another package's transitive tree. Both fixed (`@eslint/eslintrc`, `dotenv`).
 
-- [ ] Wire `resend` / `twilio` for real delivery (the stubs are ready; the packages are
-      pre-declared so this is a code edit, not a deploy-time install).
+- [x] Wire `resend` / `twilio` for real delivery — real HTTP transports shipped
+      (`3b96dac`, v0.14.77) with env + encrypted Vault credential lookup; live
+      sends await Robert supplying Resend/Twilio keys (see P1 above).
 - [ ] Keep `knip` exemptions in `knip.jsonc` commented. A bare `ignoreDependencies`
       list is what a future maintainer will "clean up" into a broken build.

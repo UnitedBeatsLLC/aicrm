@@ -80,7 +80,7 @@ export default function AttributionCard({ days = 90 }: Props) {
 
   if (error) {
     return (
-      <div className="p-4">
+      <div role="alert" className="p-4">
         <p className="text-sm text-red-600">{error}</p>
         <button
           type="button"

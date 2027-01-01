@@ -72,21 +72,21 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
     try {
       setLoadError(null);
       const [accRes, postRes] = await Promise.all([
-        fetch(`/api/social/oauth?tenantId=${tenantId}`),
-        fetch(`/api/social/posts?tenantId=${tenantId}`)
+        fetch(`/api/social/oauth?tenantId=${encodeURIComponent(tenantId)}`),
+        fetch(`/api/social/posts?tenantId=${encodeURIComponent(tenantId)}`)
       ]);
       if (!accRes.ok) {
         setLoadError(await readError(accRes, "Failed to load connected social accounts."));
       } else {
-        const accData = await accRes.json();
-        setAccounts(accData.accounts ?? []);
+        const accData = await accRes.json().catch(() => ({}));
+        setAccounts(Array.isArray(accData?.accounts) ? accData.accounts : []);
       }
       if (!postRes.ok) {
         const msg = await readError(postRes, "Failed to load social posts.");
         setLoadError((prev) => prev ?? msg);
       } else {
-        const postData = await postRes.json();
-        setPosts(postData.posts ?? []);
+        const postData = await postRes.json().catch(() => ({}));
+        setPosts(Array.isArray(postData?.posts) ? postData.posts : []);
       }
     } catch (error) {
       console.error("Failed to fetch social data", error);
@@ -186,7 +186,7 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
   const updatePost = async (id: string, body: Record<string, unknown>): Promise<boolean> => {
     setActionError(null);
     try {
-      const res = await fetch(`/api/social/posts/${id}`, {
+      const res = await fetch(`/api/social/posts/${encodeURIComponent(id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -384,7 +384,7 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
                       </span>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
-                          <span className="font-semibold text-gray-700">{post.socialAccount.platform}</span>
+                          <span className="font-semibold text-gray-700">{post.socialAccount?.platform ?? "SOCIAL"}</span>
                           <span className={`text-xs px-2 py-0.5 rounded ${STATUS_COLOR[post.status] ?? "bg-gray-200 text-gray-700"}`}>
                             {post.status}
                           </span>
@@ -411,7 +411,7 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
               <div key={post.id} className="p-4 border border-gray-100 rounded-lg bg-gray-50 text-sm">
                 <div className="flex justify-between items-center mb-2">
                   <div className="flex items-center gap-2">
-                    <span className="font-semibold text-gray-700">{post.socialAccount.platform}</span>
+                    <span className="font-semibold text-gray-700">{post.socialAccount?.platform ?? "SOCIAL"}</span>
                     <span className={`text-xs px-2 py-1 rounded ${STATUS_COLOR[post.status] ?? "bg-gray-200 text-gray-700"}`}>
                       {post.status}
                     </span>

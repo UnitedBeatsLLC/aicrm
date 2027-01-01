@@ -85,15 +85,15 @@ export async function DELETE(
 
   const { id } = await params;
 
-  const existing = await prisma.offer.findFirst({
-    where: { id, brokerageId: session.brokerageId },
-    select: { id: true },
-  });
-  if (!existing) {
-    return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
-  }
-
   try {
+    const existing = await prisma.offer.findFirst({
+      where: { id, brokerageId: session.brokerageId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
+    }
+
     await prisma.offer.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (error) {

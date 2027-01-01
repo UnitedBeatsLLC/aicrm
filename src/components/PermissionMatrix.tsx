@@ -87,7 +87,7 @@ export default function PermissionMatrix({}: Props) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveOk, setSaveOk] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (preserveStatus = false) => {
     setLoading(true);
     setError(null);
     try {
@@ -101,8 +101,10 @@ export default function PermissionMatrix({}: Props) {
       const initial: Record<string, RoleGrants> = {};
       for (const r of payload.roles) initial[r.role] = { ...r.grants };
       setDraft(initial);
-      setSaveOk(false);
-      setSaveError(null);
+      if (!preserveStatus) {
+        setSaveOk(false);
+        setSaveError(null);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load permission matrix');
     } finally {
@@ -111,7 +113,7 @@ export default function PermissionMatrix({}: Props) {
   }, []);
 
   useEffect(() => {
-    void load();
+    void load(false);
   }, [load]);
 
   const dirtyRoles = useMemo(() => {
@@ -149,7 +151,7 @@ export default function PermissionMatrix({}: Props) {
         throw new Error(err.error ?? `Save failed (${res.status})`);
       }
       setSaveOk(true);
-      await load();
+      await load(true);
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : 'Failed to save permissions');
     } finally {
@@ -173,10 +175,10 @@ export default function PermissionMatrix({}: Props) {
   if (error) {
     return (
       <div className="p-4">
-        <p className="text-sm text-red-600">{error}</p>
+        <p role="alert" className="text-sm text-red-600">{error}</p>
         <button
           type="button"
-          onClick={() => void load()}
+          onClick={() => void load(false)}
           className="mt-2 text-sm text-blue-600 hover:underline"
         >
           Retry
@@ -212,6 +214,7 @@ export default function PermissionMatrix({}: Props) {
             type="button"
             onClick={() => void save()}
             disabled={saving || dirtyRoles.length === 0}
+            title={dirtyRoles.length === 0 ? 'No unsaved permission changes' : 'Save updated role permissions'}
             className="rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-40"
           >
             {saving ? 'Saving…' : dirtyRoles.length > 0 ? `Save ${dirtyRoles.length} role${dirtyRoles.length > 1 ? 's' : ''}` : 'Save'}
@@ -219,8 +222,8 @@ export default function PermissionMatrix({}: Props) {
         </div>
       </div>
 
-      {saveError && <p className="text-xs text-red-600">{saveError}</p>}
-      {saveOk && <p className="text-xs text-green-600">Permissions saved.</p>}
+      {saveError && <p role="alert" className="text-xs text-red-600">{saveError}</p>}
+      {saveOk && <p role="status" className="text-xs text-green-600">Permissions saved.</p>}
 
       <div className="overflow-x-auto">
         <table className="min-w-full text-xs">
@@ -268,6 +271,7 @@ export default function PermissionMatrix({}: Props) {
                             type="button"
                             role="checkbox"
                             aria-checked={on}
+                            aria-label={`${roleLabel(r.role)} ${mod} ${action}`}
                             title={on ? 'Granted — click to revoke' : 'Not granted — click to grant'}
                             onClick={() => toggle(r.role, mod, action)}
                             className={`inline-flex h-5 w-5 items-center justify-center rounded border text-[11px] leading-none transition-colors ${

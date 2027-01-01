@@ -107,6 +107,7 @@ export default function SegmentsPage({ onNavigate }: SegmentsPageProps) {
 
   // Delete state
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Inline "View Contacts" state
   const [viewing, setViewing] = useState<SegmentCardItem | null>(null);
@@ -308,9 +309,10 @@ export default function SegmentsPage({ onNavigate }: SegmentsPageProps) {
   const handleDelete = async (seg: SavedSegment) => {
     if (deletingId) return;
     setDeletingId(seg.id);
+    setConfirmDeleteId(null);
     setActionError(null);
     try {
-      const res = await fetch(`/api/segments/${seg.id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/segments/${encodeURIComponent(seg.id)}`, { method: 'DELETE' });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
         throw new Error(body?.error || `Failed to delete segment (${res.status})`);
@@ -421,7 +423,7 @@ export default function SegmentsPage({ onNavigate }: SegmentsPageProps) {
       </div>
 
       {actionError && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {actionError}
         </div>
       )}
@@ -533,7 +535,7 @@ export default function SegmentsPage({ onNavigate }: SegmentsPageProps) {
           </div>
 
           {formError && (
-            <p className="text-sm text-red-600">{formError}</p>
+            <p role="alert" className="text-sm text-red-600">{formError}</p>
           )}
 
           <div className="flex items-center gap-2">
@@ -557,9 +559,9 @@ export default function SegmentsPage({ onNavigate }: SegmentsPageProps) {
 
       {/* Loading / Error state */}
       {loading ? (
-        <div className="py-8 text-center text-sm text-gray-500">Loading segments…</div>
+        <div aria-live="polite" className="py-8 text-center text-sm text-gray-500">Loading segments…</div>
       ) : loadError ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">
           <p className="font-medium">Could not load segments.</p>
           <p className="mt-1">{loadError}</p>
           <button
@@ -612,28 +614,51 @@ export default function SegmentsPage({ onNavigate }: SegmentsPageProps) {
                       <div className="flex items-start justify-between gap-2">
                         <h5 className="text-base font-semibold text-gray-900">{seg.name}</h5>
                         <div className="flex items-center gap-1">
-                          {canUpdate && (
-                            <button
-                              type="button"
-                              onClick={() => openEditForm(seg)}
-                              title={`Edit segment ${seg.name}`}
-                              aria-label={`Edit segment ${seg.name}`}
-                              className="p-1.5 text-gray-400 hover:text-blue-600 rounded"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                          )}
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={() => void handleDelete(seg)}
-                              disabled={deletingId === seg.id}
-                              title={`Delete segment ${seg.name}`}
-                              aria-label={`Delete segment ${seg.name}`}
-                              className="p-1.5 text-gray-400 hover:text-red-600 rounded disabled:opacity-50"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                          {confirmDeleteId === seg.id ? (
+                            <div className="flex items-center gap-1" role="group" aria-label={`Confirm deleting ${seg.name}`}>
+                              <button
+                                type="button"
+                                onClick={() => void handleDelete(seg)}
+                                disabled={deletingId === seg.id}
+                                className="px-2 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded disabled:opacity-50"
+                              >
+                                {deletingId === seg.id ? 'Deleting…' : 'Delete'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                disabled={deletingId === seg.id}
+                                className="px-2 py-1 text-xs font-medium text-gray-700 border border-gray-300 bg-white hover:bg-gray-50 rounded disabled:opacity-50"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              {canUpdate && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditForm(seg)}
+                                  title={`Edit segment ${seg.name}`}
+                                  aria-label={`Edit segment ${seg.name}`}
+                                  className="p-1.5 text-gray-400 hover:text-blue-600 rounded"
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                              )}
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(seg.id)}
+                                  disabled={deletingId === seg.id}
+                                  title={`Delete segment ${seg.name}`}
+                                  aria-label={`Delete segment ${seg.name}`}
+                                  className="p-1.5 text-gray-400 hover:text-red-600 rounded disabled:opacity-50"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       </div>
@@ -813,9 +838,9 @@ export default function SegmentsPage({ onNavigate }: SegmentsPageProps) {
           </div>
 
           {contactsLoading ? (
-            <p className="text-sm text-gray-500">Loading matching contacts…</p>
+            <p aria-live="polite" className="text-sm text-gray-500">Loading matching contacts…</p>
           ) : contactsError ? (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
               {contactsError}
             </div>
           ) : matchedContacts.length === 0 ? (

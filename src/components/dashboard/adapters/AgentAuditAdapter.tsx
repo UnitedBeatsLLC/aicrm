@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import AgentAuditPanel from '@/components/AgentAuditPanel';
 
 /**
@@ -27,30 +27,26 @@ export default function AgentAuditAdapter() {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    (async () => {
-      try {
-        const res = await fetch('/aicrm/api/audit?limit=50', { cache: 'no-store' });
-        if (!res.ok) throw new Error(`Audit request failed (${res.status})`);
-        const data = (await res.json()) as { logs: AuditLog[] };
-        if (cancelled) return;
-        setLogs(data.logs ?? []);
-        setState('ready');
-      } catch (e) {
-        if (cancelled) return;
-        // Surfaced, not swallowed: a silent empty list would look like "nothing
-        // happened", which is the wrong conclusion to draw from a failed fetch.
-        setError(e instanceof Error ? e.message : 'Failed to load audit log');
-        setState('error');
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
+  const load = useCallback(async () => {
+    setState('loading');
+    setError(null);
+    try {
+      const res = await fetch('/aicrm/api/audit?limit=50', { cache: 'no-store' });
+      const body = (await res.json().catch(() => ({}))) as { logs?: AuditLog[]; error?: string };
+      if (!res.ok) throw new Error(body.error ?? `Audit request failed (${res.status})`);
+      setLogs(body.logs ?? []);
+      setState('ready');
+    } catch (e) {
+      // Surfaced, not swallowed: a silent empty list would look like "nothing
+      // happened", which is the wrong conclusion to draw from a failed fetch.
+      setError(e instanceof Error ? e.message : 'Failed to load audit log');
+      setState('error');
+    }
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   if (state === 'loading') {
     return <div className="p-4 text-sm text-gray-500">Loading audit log…</div>;
@@ -58,12 +54,12 @@ export default function AgentAuditAdapter() {
 
   if (state === 'error') {
     return (
-      <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+      <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
         <p className="font-medium">Could not load the audit log.</p>
         <p className="mt-1">{error}</p>
         <button
           type="button"
-          onClick={() => window.location.reload()}
+          onClick={() => void load()}
           className="mt-3 rounded-md bg-red-600 px-3 py-1.5 text-white hover:bg-red-700"
         >
           Retry

@@ -13,6 +13,9 @@ export async function PATCH(
   if (auth instanceof NextResponse) return auth;
   const session = auth.session;
   const { id } = await params;
+  if (typeof id !== 'string' || !id.trim() || id.length > 128) {
+    return NextResponse.json({ error: 'Invalid document id' }, { status: 400 });
+  }
 
   let body: unknown;
   try {
@@ -26,24 +29,37 @@ export async function PATCH(
   }
 
   const { name, kind, status, notes, contactId, propertyId, transactionId, agentId } = body as {
-    name?: string;
-    kind?: string;
-    status?: string;
-    notes?: string | null;
-    contactId?: string | null;
-    propertyId?: string | null;
-    transactionId?: string | null;
-    agentId?: string | null;
+    name?: unknown;
+    kind?: unknown;
+    status?: unknown;
+    notes?: unknown;
+    contactId?: unknown;
+    propertyId?: unknown;
+    transactionId?: unknown;
+    agentId?: unknown;
   };
 
-  if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
-    return NextResponse.json({ error: 'name must be a non-empty string' }, { status: 400 });
+  if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 200)) {
+    return NextResponse.json({ error: 'name must be a non-empty string (max 200 characters)' }, { status: 400 });
   }
-  if (kind !== undefined && !DOCUMENT_KINDS.includes(kind)) {
+  if (kind !== undefined && (typeof kind !== 'string' || !DOCUMENT_KINDS.includes(kind))) {
     return NextResponse.json({ error: 'Invalid kind' }, { status: 400 });
   }
-  if (status !== undefined && !DOCUMENT_STATUSES.includes(status)) {
+  if (status !== undefined && (typeof status !== 'string' || !DOCUMENT_STATUSES.includes(status))) {
     return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
+  }
+  if (notes !== undefined && notes !== null && (typeof notes !== 'string' || notes.length > 4000)) {
+    return NextResponse.json({ error: 'notes must be a string of 4000 characters or fewer' }, { status: 400 });
+  }
+  for (const [field, val] of [
+    ['contactId', contactId],
+    ['propertyId', propertyId],
+    ['transactionId', transactionId],
+    ['agentId', agentId],
+  ] as const) {
+    if (val !== undefined && val !== null && (typeof val !== 'string' || !val.trim() || val.length > 128)) {
+      return NextResponse.json({ error: `Invalid ${field}` }, { status: 400 });
+    }
   }
 
   try {
@@ -53,21 +69,21 @@ export async function PATCH(
     });
     if (!existing) return NextResponse.json({ error: 'Document not found' }, { status: 404 });
 
-    if (propertyId) {
+    if (propertyId && typeof propertyId === 'string') {
       const property = await prisma.property.findFirst({
         where: { id: propertyId, brokerageId: session.brokerageId },
         select: { id: true },
       });
       if (!property) return NextResponse.json({ error: 'Property not found' }, { status: 404 });
     }
-    if (transactionId) {
+    if (transactionId && typeof transactionId === 'string') {
       const tx = await prisma.transaction.findFirst({
         where: { id: transactionId, brokerageId: session.brokerageId },
         select: { id: true },
       });
       if (!tx) return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
     }
-    if (contactId) {
+    if (contactId && typeof contactId === 'string') {
       const brokerage = await prisma.brokerage.findUnique({
         where: { id: session.brokerageId },
         select: { tenantId: true },
@@ -79,16 +95,23 @@ export async function PATCH(
       });
       if (!contact) return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
     }
+    if (agentId !== undefined && agentId !== null && typeof agentId === 'string') {
+      const agentProfile = await prisma.agentProfile.findFirst({
+        where: { id: agentId, brokerageId: session.brokerageId },
+        select: { id: true },
+      });
+      if (!agentProfile) return NextResponse.json({ error: 'Agent not found' }, { status: 404 });
+    }
 
     const data: Record<string, unknown> = {};
-    if (name !== undefined) data.name = name.trim();
+    if (name !== undefined && typeof name === 'string') data.name = name.trim();
     if (kind !== undefined) data.kind = kind;
     if (notes !== undefined) data.notes = notes;
     if (contactId !== undefined) data.contactId = contactId;
     if (propertyId !== undefined) data.propertyId = propertyId;
     if (transactionId !== undefined) data.transactionId = transactionId;
     if (agentId !== undefined) data.agentId = agentId;
-    if (status !== undefined) {
+    if (status !== undefined && typeof status === 'string') {
       data.status = status;
       // sentAt stamps the transition to `sent`; signedAt stamps `signed`.
       // Both clear when the row moves back to `draft` (matches M6 send semantics).
@@ -129,6 +152,9 @@ export async function DELETE(
   if (auth instanceof NextResponse) return auth;
   const session = auth.session;
   const { id } = await params;
+  if (typeof id !== 'string' || !id.trim() || id.length > 128) {
+    return NextResponse.json({ error: 'Invalid document id' }, { status: 400 });
+  }
 
   try {
     const existing = await prisma.document.findFirst({

@@ -329,14 +329,11 @@ export default function CoworkDashboard({ onNavigate }: CoworkDashboardProps) {
   const decideApproval = useCallback(
     async (id: string, status: 'approved' | 'rejected') => {
       if (decidingIds.has(id)) return;
+      const removed = approvals.find((a) => a.id === id);
       setApprovalError(null);
       setDecidingIds((prev) => new Set(prev).add(id));
 
-      let removed: ApprovalRecord | undefined;
-      setApprovals((prev) => {
-        removed = prev.find((a) => a.id === id);
-        return prev.filter((a) => a.id !== id);
-      });
+      setApprovals((prev) => prev.filter((a) => a.id !== id));
 
       try {
         const res = await fetch('/api/approvals', {
@@ -350,8 +347,7 @@ export default function CoworkDashboard({ onNavigate }: CoworkDashboardProps) {
         }
       } catch (e) {
         if (removed) {
-          const restore = removed;
-          setApprovals((prev) => [restore, ...prev]);
+          setApprovals((prev) => [removed, ...prev]);
         }
         setApprovalError(e instanceof Error ? e.message : 'Could not save decision');
       } finally {
@@ -362,7 +358,7 @@ export default function CoworkDashboard({ onNavigate }: CoworkDashboardProps) {
         });
       }
     },
-    [decidingIds]
+    [approvals, decidingIds]
   );
 
   const runCommand = async (rawCommand: string) => {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { parseSafeHttpUrl } from '@/lib/crm/validate';
+import { getClientIp, rateLimit } from '@/lib/rate-limit';
 
 /**
  * GET /api/links/[id]/redirect — public click-tracking redirect.
@@ -8,10 +9,31 @@ import { parseSafeHttpUrl } from '@/lib/crm/validate';
  * No auth: this endpoint is hit by end users clicking links in emails/SMS.
  */
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const rl = rateLimit({
+    limit: 60,
+    windowMs: 60 * 1000,
+    identifier: `link-redirect:${getClientIp(req)}`,
+  });
+  if (!rl.success) {
+    return NextResponse.json(
+      { error: 'Too many redirect requests. Try again later.' },
+      {
+        status: 429,
+        headers: {
+          'Retry-After': String(rl.retryAfterSeconds),
+          'Cache-Control': 'no-store',
+        },
+      }
+    );
+  }
+
   const { id } = await params;
+  if (typeof id !== 'string' || !id.trim() || id.length > 128) {
+    return NextResponse.json({ error: 'Invalid link id' }, { status: 400 });
+  }
 
   try {
     const link = await prisma.triggerLink.findUnique({ where: { id } });
