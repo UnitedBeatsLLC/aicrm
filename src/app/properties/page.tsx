@@ -150,7 +150,7 @@ export default function ListingsPage() {
         {properties.map((p) => {
           const st = fmtStatus(p.status);
           return (
-            <Link key={p.id} href={`/properties/${p.id}`} className="flex items-center gap-4 rounded-lg border p-4 hover:bg-muted/50 transition-colors">
+            <Link key={p.id} href={`/properties/${encodeURIComponent(p.id)}`} className="flex items-center gap-4 rounded-lg border p-4 hover:bg-muted/50 transition-colors">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="font-medium">{p.address}</span>

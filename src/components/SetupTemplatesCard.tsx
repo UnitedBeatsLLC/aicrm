@@ -137,7 +137,7 @@ export default function SetupTemplatesCard() {
       setError(null);
       setNotice(null);
       try {
-        const res = await fetch(`/api/setup-templates/${t.id}/apply`, { method: 'POST' });
+        const res = await fetch(`/api/setup-templates/${encodeURIComponent(t.id)}/apply`, { method: 'POST' });
         const json = (await res.json().catch(() => ({}))) as Partial<ApplyResult> & { error?: string };
         if (!res.ok || !json.counts) throw new Error(json.error || 'Failed to apply');
         const c = json.counts;
@@ -179,7 +179,7 @@ export default function SetupTemplatesCard() {
       setError(null);
       setNotice(null);
       try {
-        const res = await fetch(`/api/setup-templates/${t.id}`, { method: 'DELETE' });
+        const res = await fetch(`/api/setup-templates/${encodeURIComponent(t.id)}`, { method: 'DELETE' });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error((json as { error?: string })?.error || 'Failed to delete');
         setConfirmDeleteId(null);

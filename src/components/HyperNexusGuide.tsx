@@ -93,7 +93,7 @@ export default function HyperNexusGuide() {
                 <Terminal className="w-4 h-4 text-purple-500" /> 1. Commands (you)
               </h5>
               <p className="text-xs text-gray-600">
-                Use the console below to run commands yourself:
+                Open <strong>AI &amp; Automation → HyperNexus Console</strong> to run commands yourself:
               </p>
               <ul className="mt-2 space-y-1 text-xs text-gray-600">
                 <li>• <code className="bg-gray-100 px-1 rounded">summarize my brokerage</code></li>
@@ -109,8 +109,8 @@ export default function HyperNexusGuide() {
                 <Zap className="w-4 h-4 text-purple-500" /> 2. Workflows (automatic)
               </h5>
               <p className="text-xs text-gray-600">
-                Set up &quot;if this, then that&quot; automations below that run by
-                themselves. Example:
+                Open <strong>Growth → Workflow Builder</strong> to set up &quot;if this, then that&quot;
+                automations that run by themselves (and check <strong>Growth → Workflows</strong> for run history). Example:
               </p>
               <p className="mt-2 text-xs text-purple-700 bg-purple-50 rounded p-2">
                 When a lead replies <strong>&quot;yes&quot;</strong> → mark them{' '}

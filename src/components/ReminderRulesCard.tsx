@@ -98,7 +98,7 @@ export default function ReminderRulesCard() {
     setDeletingId(id);
     setActionError(null);
     try {
-      const res = await fetch(`/api/reminders/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/reminders/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (res.ok) {
         setConfirmDeleteId(null);
         mutate();

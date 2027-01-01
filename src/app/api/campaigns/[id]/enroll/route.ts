@@ -24,20 +24,27 @@ export async function POST(
   if (auth instanceof NextResponse) return auth;
 
   const { id } = await params;
+  if (typeof id !== 'string' || !id.trim() || id.length > 128) {
+    return NextResponse.json({ error: 'Invalid campaign id' }, { status: 400 });
+  }
   const tenantId = await sessionTenantId();
   if (!tenantId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  let body;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+  }
 
-  const leadId = typeof body?.leadId === 'string' ? body.leadId : null;
-  if (!leadId) {
+  const rawLeadId = (body as { leadId?: unknown }).leadId;
+  const leadId = typeof rawLeadId === 'string' ? rawLeadId.trim() : '';
+  if (!leadId || leadId.length > 128) {
     return NextResponse.json(
       { error: 'leadId is required' },
       { status: 400 }

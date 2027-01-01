@@ -131,7 +131,7 @@ export default function OffersPage() {
   const patchOffer = async (id: string, body: Record<string, unknown>): Promise<boolean> => {
     setActionError(null);
     try {
-      const res = await fetch(`/api/offers/${id}`, {
+      const res = await fetch(`/api/offers/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -191,7 +191,7 @@ export default function OffersPage() {
     setDeletingId(id);
     setActionError(null);
     try {
-      const res = await fetch(`/api/offers/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/offers/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (res.ok) {
         setConfirmDeleteId(null);
         mutate();

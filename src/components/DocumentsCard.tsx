@@ -118,7 +118,7 @@ export default function DocumentsCard() {
       setUpdatingId(id);
       setError(null);
       try {
-        const res = await fetch(`/api/documents/${id}`, {
+        const res = await fetch(`/api/documents/${encodeURIComponent(id)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ status }),
@@ -141,7 +141,7 @@ export default function DocumentsCard() {
     setDownloadingId(doc.id);
     setError(null);
     try {
-      const res = await fetch(`/api/documents/${doc.id}/file`);
+      const res = await fetch(`/api/documents/${encodeURIComponent(doc.id)}/file`);
       if (!res.ok) {
         const json = await res.json().catch(() => ({}));
         throw new Error((json as { error?: string })?.error || 'Failed to download file');
@@ -170,7 +170,7 @@ export default function DocumentsCard() {
       try {
         const fd = new FormData();
         fd.append('file', file);
-        const res = await fetch(`/api/documents/${id}/upload`, { method: 'POST', body: fd });
+        const res = await fetch(`/api/documents/${encodeURIComponent(id)}/upload`, { method: 'POST', body: fd });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error((json as { error?: string })?.error || 'Failed to upload file');
         await mutate();

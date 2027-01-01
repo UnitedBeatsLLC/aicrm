@@ -23,6 +23,9 @@ export async function GET(request: NextRequest) {
     const channelParam = url.searchParams.get('channel') ?? 'all';
     const contactId = url.searchParams.get('contactId');
 
+    if (contactId && contactId.length > 128) {
+      return NextResponse.json({ error: 'Invalid contactId' }, { status: 400 });
+    }
     if (channelParam !== 'all' && !isKnownChannel(channelParam)) {
       return NextResponse.json(
         { error: 'channel must be one of: all, email, sms, voice' },
@@ -81,20 +84,50 @@ export async function POST(request: NextRequest) {
   const session = auth.session; // narrowed: brokerageId is a non-empty string
 
   try {
-    let __body;
+    let parsedBody: unknown;
     try {
-      __body = await request.json();
+      parsedBody = await request.json();
     } catch {
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
-    const { contactId, channel, body, subject } = __body;
+    if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) {
+      return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+    }
+    const { contactId, channel, body, subject } = parsedBody as {
+      contactId?: unknown;
+      channel?: unknown;
+      body?: unknown;
+      subject?: unknown;
+    };
 
-    if (!contactId || !body) {
+    if (typeof contactId !== 'string' || !contactId.trim() || contactId.length > 128) {
       return NextResponse.json(
-        { error: 'contactId and body are required' },
+        { error: 'contactId is required' },
         { status: 400 }
       );
     }
+    if (typeof body !== 'string' || !body.trim() || body.length > 10000) {
+      return NextResponse.json(
+        { error: 'body is required and must be 10000 characters or fewer' },
+        { status: 400 }
+      );
+    }
+    const resolvedChannel = channel === undefined || channel === null ? 'sms' : channel;
+    if (typeof resolvedChannel !== 'string' || !isKnownChannel(resolvedChannel)) {
+      return NextResponse.json(
+        { error: 'channel must be one of: email, sms, voice' },
+        { status: 400 }
+      );
+    }
+    if (subject !== undefined && subject !== null && (typeof subject !== 'string' || subject.length > 300)) {
+      return NextResponse.json(
+        { error: 'subject must be 300 characters or fewer' },
+        { status: 400 }
+      );
+    }
+    const trimmedContactId = contactId.trim();
+    const trimmedBody = body.trim();
+    const trimmedSubject = typeof subject === 'string' && subject.trim() ? subject.trim() : null;
 
     // Contact is tenant-scoped (brokerageId left the schema) — resolve the
     // session's tenant through its brokerage and scope by that.
@@ -106,7 +139,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const contact = await prisma.contact.findFirst({
-      where: { id: contactId, tenantId: tenantId },
+      where: { id: trimmedContactId, tenantId: tenantId },
       include: { leads: true }, // Contact -> Lead is one-to-many since the split
     });
 
@@ -116,11 +149,11 @@ export async function POST(request: NextRequest) {
 
     const communication = await prisma.communication.create({
       data: {
-        contactId,
+        contactId: trimmedContactId,
         direction: 'inbound',
-        channel: channel || 'sms',
-        subject: subject || null,
-        body,
+        channel: resolvedChannel,
+        subject: trimmedSubject,
+        body: trimmedBody,
         status: 'received',
       },
     });
@@ -129,9 +162,9 @@ export async function POST(request: NextRequest) {
     const workflowResult = await triggerWorkflows({
       event: 'communication_received',
       brokerageId: session.brokerageId,
-      contactId,
+      contactId: trimmedContactId,
       leadId: contact.leads?.[0]?.id,
-      data: { body, channel: channel || 'sms' },
+      data: { body: trimmedBody, channel: resolvedChannel },
     });
 
     return NextResponse.json(

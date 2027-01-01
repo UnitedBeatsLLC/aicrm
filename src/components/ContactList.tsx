@@ -249,7 +249,7 @@ export default function ContactList() {
     setDeletingId(contact.id);
     setActionError(null);
     try {
-      const res = await fetch(`/api/contacts/${contact.id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/contacts/${encodeURIComponent(contact.id)}`, { method: 'DELETE' });
       if (!res.ok) {
         setActionError(await readError(res, `Failed to delete ${displayName} (${res.status})`));
         return;
@@ -305,7 +305,7 @@ export default function ContactList() {
     setEditError(null);
 
     try {
-      const res = await fetch(`/api/contacts/${editingContact.id}`, {
+      const res = await fetch(`/api/contacts/${encodeURIComponent(editingContact.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -772,7 +772,7 @@ export default function ContactList() {
                       <td className="px-4 py-3">
                         <div>
                           <Link
-                            href={`/contacts/${contact.id}`}
+                            href={`/contacts/${encodeURIComponent(contact.id)}`}
                             className="font-medium text-gray-900 hover:text-blue-600 hover:underline"
                           >
                             {displayName}

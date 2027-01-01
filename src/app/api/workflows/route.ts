@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/db/prisma";
 import { tenantForRequest, tenantErrorStatus } from "@/lib/auth/tenant";
 import { requirePermission } from "@/lib/auth/session-guard";
+import { parseWorkflowPrompt } from "@/lib/workflows/parse-prompt";
 
 export async function POST(req: Request) {
   try {
@@ -52,36 +54,32 @@ export async function POST(req: Request) {
     }
     const tenantId = auth.tenantId;
 
-    // Simulate LLM NLP parsing of the prompt into workflow logic
-    // In a real scenario, this would route through HyperNexus to OpenAI/Gemini/etc.
-    const preview =
-      trimmedPrompt.length > 30
-        ? `${trimmedPrompt.slice(0, 30)}...`
-        : trimmedPrompt;
-    const mockParsedWorkflow = {
-      name: `Automated Workflow from: "${preview}"`,
-      description: `Generated based on user intent: ${trimmedPrompt.slice(0, 970)}`,
-      triggerType: 'INCOMING_SMS',
-      actionType: 'UPDATE_STAGE',
-      actionConfig: { stage: 'Hot' },
-    };
+    // Parse the natural-language automation description onto the live runtime
+    // TriggerEvent / WorkflowAction vocabulary executed by triggerWorkflows().
+    const draft = parseWorkflowPrompt(trimmedPrompt);
 
-    // Save the parsed workflow to the database
     const workflow = await prisma.workflow.create({
       data: {
         tenantId,
-        name: mockParsedWorkflow.name,
-        description: mockParsedWorkflow.description,
+        name: draft.name,
+        description: draft.description,
+        isActive: true,
         triggers: {
           create: {
-            type: mockParsedWorkflow.triggerType,
+            type: draft.triggerEvent,
+            ...(draft.triggerCondition
+              ? { config: draft.triggerCondition as unknown as Prisma.InputJsonValue }
+              : {}),
           },
         },
         actions: {
-          create: {
-            type: mockParsedWorkflow.actionType,
-            config: mockParsedWorkflow.actionConfig,
-          },
+          create: draft.actions.map((action) => {
+            const { type, ...config } = action;
+            return {
+              type,
+              config: config as unknown as Prisma.InputJsonValue,
+            };
+          }),
         },
       },
       include: {

@@ -77,7 +77,7 @@ export default function TeamManager() {
     setActionError(null);
     setRemovingId(id);
     try {
-      const res = await fetch(`/api/team/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/team/${encodeURIComponent(id)}`, { method: 'DELETE' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         setActionError(body.error || 'Failed to remove team member.');
@@ -100,7 +100,7 @@ export default function TeamManager() {
     }
     setActionError(null);
     try {
-      const res = await fetch(`/api/team/${agent.id}`, {
+      const res = await fetch(`/api/team/${encodeURIComponent(agent.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ commissionSplit: value }),

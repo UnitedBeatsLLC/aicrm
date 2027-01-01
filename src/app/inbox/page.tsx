@@ -54,7 +54,7 @@ export default function InboxPage() {
   const [selected, setSelected] = useState<string | null>(null);
 
   const { data, error, isLoading, mutate } = useSWR<{ messages?: CommunicationFact[] }>(
-    `/api/communications?channel=${channel}`,
+    `/api/communications?channel=${encodeURIComponent(channel)}`,
     fetcher
   );
 
@@ -207,7 +207,7 @@ export default function InboxPage() {
                   </p>
                 </div>
                 <Link
-                  href={`/contacts/${active.contactId}`}
+                  href={`/contacts/${encodeURIComponent(active.contactId)}`}
                   className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
                 >
                   Open contact <ArrowUpRight className="w-3 h-3" />

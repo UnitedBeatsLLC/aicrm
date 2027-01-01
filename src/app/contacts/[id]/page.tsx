@@ -187,7 +187,7 @@ export default function ContactDetailPage() {
     setSaving(true);
     setMutationError(null);
     try {
-      const res = await fetch(`/api/contacts/${id}`, {
+      const res = await fetch(`/api/contacts/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -219,7 +219,7 @@ export default function ContactDetailPage() {
     setSaving(true);
     setMutationError(null);
     try {
-      const res = await fetch(`/api/contacts/${id}`, {
+      const res = await fetch(`/api/contacts/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ notes: trimmed }),
@@ -243,7 +243,7 @@ export default function ContactDetailPage() {
     setUpdatingStatus(status);
     setMutationError(null);
     try {
-      const res = await fetch(`/api/leads/${data.lead.id}`, {
+      const res = await fetch(`/api/leads/${encodeURIComponent(data.lead.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
@@ -446,13 +446,13 @@ export default function ContactDetailPage() {
               {data.email && (
                 <div className="flex items-center gap-2 text-sm text-gray-600">
                   <Mail className="w-4 h-4 text-gray-400" />
-                  <a href={`mailto:${data.email}`} className="hover:text-blue-600">{data.email}</a>
+                  <a href={`mailto:${encodeURIComponent(data.email)}`} className="hover:text-blue-600">{data.email}</a>
                 </div>
               )}
               {data.phone && (
                 <div className="flex items-center gap-2 text-sm text-gray-600">
                   <Phone className="w-4 h-4 text-gray-400" />
-                  <a href={`tel:${data.phone}`} className="hover:text-blue-600">{data.phone}</a>
+                  <a href={`tel:${data.phone.replace(/[^+\d]/g, '')}`} className="hover:text-blue-600">{data.phone}</a>
                 </div>
               )}
               {(data.address || data.city) && (

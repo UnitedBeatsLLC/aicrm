@@ -53,7 +53,7 @@ export default function AttributionCard({ days = 90 }: Props) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/insights/attribution?days=${days}`, {
+      const res = await fetch(`/api/insights/attribution?days=${encodeURIComponent(String(days))}`, {
         credentials: 'include',
       });
       if (!res.ok) {

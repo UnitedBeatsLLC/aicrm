@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
 import { normalizeCriteria, serializeCriteria } from '@/lib/segments/criteria';
+import { isValidRouteId } from '@/lib/workflows/parse-prompt';
 
 /**
  * C1 saved-view tabs — update / delete a user-saved segment.
@@ -28,6 +29,9 @@ export async function PATCH(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const { id } = await params;
+    if (!isValidRouteId(id)) {
+      return NextResponse.json({ error: 'Invalid segment id' }, { status: 400 });
+    }
 
     const existing = await loadOwnedSegment(id, session.agentId);
     if (!existing) {
@@ -40,12 +44,18 @@ export async function PATCH(
     } catch {
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
-    const { name, criteria } = (body ?? {}) as { name?: unknown; criteria?: unknown };
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+    }
+    const { name, criteria } = body as { name?: unknown; criteria?: unknown };
 
     const data: { name?: string; criteria?: import('@prisma/client').Prisma.InputJsonValue } = {};
     if (name !== undefined) {
-      if (typeof name !== 'string' || name.trim() === '') {
-        return NextResponse.json({ error: 'name must be a non-empty string' }, { status: 400 });
+      if (typeof name !== 'string' || name.trim() === '' || name.trim().length > 120) {
+        return NextResponse.json(
+          { error: 'name must be a non-empty string (120 characters or fewer)' },
+          { status: 400 }
+        );
       }
       data.name = name.trim();
     }
@@ -89,6 +99,9 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const { id } = await params;
+    if (!isValidRouteId(id)) {
+      return NextResponse.json({ error: 'Invalid segment id' }, { status: 400 });
+    }
 
     const existing = await loadOwnedSegment(id, session.agentId);
     if (!existing) {

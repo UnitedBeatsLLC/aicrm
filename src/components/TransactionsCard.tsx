@@ -118,7 +118,7 @@ export default function TransactionsCard() {
       setError(null);
       setBusyTxId(id);
       try {
-        const res = await fetch(`/api/transactions/${id}`, {
+        const res = await fetch(`/api/transactions/${encodeURIComponent(id)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ status }),
@@ -143,7 +143,7 @@ export default function TransactionsCard() {
       setError(null);
       setBusyTxId(txId);
       try {
-        const res = await fetch(`/api/transactions/${txId}/milestones/${m.id}`, {
+        const res = await fetch(`/api/transactions/${encodeURIComponent(txId)}/milestones/${encodeURIComponent(m.id)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ completed: !m.completedAt }),
@@ -170,7 +170,7 @@ export default function TransactionsCard() {
       setError(null);
       setBusyTxId(txId);
       try {
-        const res = await fetch(`/api/transactions/${txId}/milestones`, {
+        const res = await fetch(`/api/transactions/${encodeURIComponent(txId)}/milestones`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ label }),

@@ -64,9 +64,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
 
-    const { name, criteria } = (body ?? {}) as { name?: unknown; criteria?: unknown };
-    if (typeof name !== 'string' || name.trim() === '') {
-      return NextResponse.json({ error: 'name is required' }, { status: 400 });
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+    }
+    const { name, criteria } = body as { name?: unknown; criteria?: unknown };
+    if (typeof name !== 'string' || name.trim() === '' || name.trim().length > 120) {
+      return NextResponse.json({ error: 'name is required and must be 120 characters or fewer' }, { status: 400 });
     }
 
     // Refuse a silent "mine" view for a session that has no agentId — the

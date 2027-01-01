@@ -143,7 +143,7 @@ export default function PropertyManager() {
     setActionError(null);
     setDeletingId(id);
     try {
-      const res = await fetch(`/api/properties/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/properties/${encodeURIComponent(id)}`, { method: 'DELETE' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         setActionError((body as { error?: string })?.error || 'Failed to delete property.');

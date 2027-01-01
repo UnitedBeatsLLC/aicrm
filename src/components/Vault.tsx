@@ -108,7 +108,7 @@ export default function Vault() {
     }
     setActionError(null);
     try {
-      const res = await fetch(`/api/secrets/${secret.id}`);
+      const res = await fetch(`/api/secrets/${encodeURIComponent(secret.id)}`);
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         setActionError((body as { error?: string })?.error || 'Failed to reveal secret value.');
@@ -139,7 +139,7 @@ export default function Vault() {
     setActionError(null);
     setDeletingId(id);
     try {
-      const res = await fetch(`/api/secrets/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/secrets/${encodeURIComponent(id)}`, { method: 'DELETE' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         setActionError((body as { error?: string })?.error || 'Failed to delete secret.');

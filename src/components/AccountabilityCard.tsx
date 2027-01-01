@@ -91,7 +91,7 @@ export default function AccountabilityCard({ days = 30 }: Props) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/insights/accountability?days=${days}`, { cache: 'no-store' });
+      const res = await fetch(`/api/insights/accountability?days=${encodeURIComponent(String(days))}`, { cache: 'no-store' });
       const body = await res.json().catch(() => null);
       if (!res.ok) {
         const serverErr =

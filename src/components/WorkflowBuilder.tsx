@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import useSWR from 'swr';
-import { Zap, Plus, Trash2, Play, Pause, ChevronDown, ChevronUp } from 'lucide-react';
+import { Zap, Plus, Trash2, Play, Pause, ChevronDown, ChevronUp, Activity, RefreshCw } from 'lucide-react';
+import { describeWorkflowDiagnosis } from '@/lib/workflows/parse-prompt';
 
 interface TriggerEvent {
   value: string;
@@ -139,7 +140,7 @@ export default function WorkflowBuilder() {
     setActionError(null);
     setBusyId(workflow.id);
     try {
-      const res = await fetch(`/api/hypernexus/workflows/${workflow.id}`, {
+      const res = await fetch(`/api/hypernexus/workflows/${encodeURIComponent(workflow.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -163,7 +164,7 @@ export default function WorkflowBuilder() {
     setActionError(null);
     setBusyId(id);
     try {
-      const res = await fetch(`/api/hypernexus/workflows/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/hypernexus/workflows/${encodeURIComponent(id)}`, { method: 'DELETE' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         setActionError((body as { error?: string })?.error || 'Failed to delete workflow.');
@@ -528,17 +529,25 @@ export default function WorkflowBuilder() {
               </div>
 
               {expanded === workflow.id && (
-                <div className="px-4 pb-4 space-y-2 text-xs">
-                  <div className="bg-gray-50 rounded p-2">
-                    <span className="text-gray-400">CONDITION: </span>
-                    {workflow.triggerCondition
-                      ? `${workflow.triggerCondition.field} ${workflow.triggerCondition.operator}${workflow.triggerCondition.value !== undefined ? ` "${workflow.triggerCondition.value}"` : ''}`
-                      : 'always'}
+                <div className="px-4 pb-4 space-y-2 text-xs border-t border-gray-100 pt-3">
+                  <div className="flex flex-wrap gap-2">
+                    <div className="bg-gray-50 rounded p-2 flex-1 min-w-[12rem]">
+                      <span className="text-gray-400">CONDITION: </span>
+                      {workflow.triggerCondition
+                        ? `${workflow.triggerCondition.field} ${workflow.triggerCondition.operator}${workflow.triggerCondition.value !== undefined ? ` "${workflow.triggerCondition.value}"` : ''}`
+                        : 'always'}
+                    </div>
+                    <div className="bg-gray-50 rounded p-2">
+                      <span className="text-gray-400">LAST RUN: </span>
+                      <span className="text-gray-700">
+                        {workflow.lastRunAt ? new Date(workflow.lastRunAt).toLocaleString() : 'Never'}
+                      </span>
+                    </div>
                   </div>
                   <div className="bg-purple-50 rounded p-2">
-                    <span className="text-purple-400">ACTIONS: </span>
+                    <span className="text-purple-500 font-medium">ACTIONS: </span>
                     {(workflow.actions ?? []).map((a, i) => (
-                      <span key={i} className="block mt-1">
+                      <span key={i} className="block mt-1 text-gray-800">
                         {ACTION_TYPE_LABELS[a.type] || a.type}
                         {a.status && ` → ${a.status}`}
                         {a.title && ` → ${a.title}`}
@@ -546,11 +555,150 @@ export default function WorkflowBuilder() {
                       </span>
                     ))}
                   </div>
+                  <BuilderRunHistory workflowId={workflow.id} workflowName={workflow.name} />
                 </div>
               )}
             </div>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+interface WorkflowExecPayload {
+  executions: {
+    id: string;
+    actionType: string;
+    status: string;
+    error: string | null;
+    detail: string | null;
+    executedAt: string;
+  }[];
+  diagnosis: {
+    reasons: string[];
+    allClear: boolean;
+  };
+}
+
+function BuilderRunHistory({
+  workflowId,
+  workflowName,
+}: {
+  workflowId: string;
+  workflowName: string;
+}) {
+  const [showHistory, setShowHistory] = useState(false);
+
+  return (
+    <div className="pt-1">
+      <button
+        type="button"
+        onClick={() => setShowHistory((prev) => !prev)}
+        aria-expanded={showHistory}
+        title={`Toggle run history for ${workflowName}`}
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs border border-gray-200 rounded-md hover:bg-gray-50 text-gray-700"
+      >
+        <Activity className="w-3.5 h-3.5 text-gray-500" aria-hidden="true" />
+        {showHistory ? 'Hide Run History' : 'View Run History'}
+      </button>
+      {showHistory && <BuilderRunHistoryList workflowId={workflowId} workflowName={workflowName} />}
+    </div>
+  );
+}
+
+function BuilderRunHistoryList({
+  workflowId,
+  workflowName,
+}: {
+  workflowId: string;
+  workflowName: string;
+}) {
+  const { data, error, isLoading, mutate } = useSWR<WorkflowExecPayload>(
+    `/api/workflows/${encodeURIComponent(workflowId)}/executions`,
+    fetcher
+  );
+
+  if (isLoading) {
+    return <p className="mt-2 text-gray-500">Loading execution history…</p>;
+  }
+
+  if (error || !data) {
+    return (
+      <div role="alert" className="mt-2 flex items-center gap-2 text-red-600">
+        <span>{error ? (error as Error).message : 'Could not load execution history.'}</span>
+        <button
+          type="button"
+          onClick={() => mutate()}
+          className="underline font-medium hover:no-underline"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  const executions = Array.isArray(data.executions) ? data.executions : [];
+  const reasons = Array.isArray(data.diagnosis?.reasons) ? data.diagnosis.reasons : [];
+
+  return (
+    <div className="mt-2 space-y-2 bg-white border border-gray-200 rounded-lg p-3">
+      <div className="flex items-center justify-between">
+        <span className="font-semibold text-gray-700">Recent Executions ({executions.length})</span>
+        <button
+          type="button"
+          onClick={() => mutate()}
+          title="Refresh execution history"
+          aria-label={`Refresh execution history for ${workflowName}`}
+          className="inline-flex items-center gap-1 px-2 py-0.5 border border-gray-200 rounded hover:bg-gray-50 text-gray-600"
+        >
+          <RefreshCw className="w-3 h-3" aria-hidden="true" /> Refresh
+        </button>
+      </div>
+
+      {data.diagnosis?.allClear ? (
+        <p className="text-green-700 bg-green-50 rounded px-2 py-1">
+          {describeWorkflowDiagnosis('ALL_CLEAR').title} — {describeWorkflowDiagnosis('ALL_CLEAR').message}
+        </p>
+      ) : (
+        reasons.map((code) => {
+          const copy = describeWorkflowDiagnosis(code);
+          return (
+            <p key={code} className="text-amber-900 bg-amber-50 rounded px-2 py-1">
+              <strong>{copy.title}:</strong> {copy.message}
+            </p>
+          );
+        })
+      )}
+
+      {executions.length === 0 ? (
+        <p className="text-gray-500 italic">No executions recorded yet.</p>
+      ) : (
+        <ul className="divide-y divide-gray-100">
+          {executions.slice(0, 10).map((ex) => (
+            <li key={ex.id} className="py-1.5 flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="font-medium text-gray-800">{ex.actionType}</span>{' '}
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+                    ex.status === 'completed'
+                      ? 'bg-green-100 text-green-700'
+                      : ex.status === 'failed'
+                        ? 'bg-red-100 text-red-700'
+                        : 'bg-gray-100 text-gray-700'
+                  }`}
+                >
+                  {ex.status}
+                </span>
+                {ex.detail && <p className="text-gray-600 mt-0.5">{ex.detail}</p>}
+                {ex.error && <p className="text-red-600 mt-0.5">Error: {ex.error}</p>}
+              </div>
+              <span className="text-[11px] text-gray-400 shrink-0">
+                {ex.executedAt ? new Date(ex.executedAt).toLocaleString() : ''}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

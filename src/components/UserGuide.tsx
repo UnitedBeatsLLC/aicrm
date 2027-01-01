@@ -20,7 +20,7 @@ const SECTIONS: { key: SectionKey; label: string; icon: React.ReactNode }[] = [
   { key: 'controlplane', label: 'Control Plane', icon: <Globe className="w-4 h-4" /> },
 ];
 
-export default function UserGuide() {
+export default function UserGuide({ onNavigate }: { onNavigate?: (tabId: string) => void }) {
   const [active, setActive] = useState<SectionKey>('hypernexus');
   const [demo, setDemo] = useState<DemoResult | null>(null);
   const [running, setRunning] = useState(false);
@@ -159,10 +159,19 @@ export default function UserGuide() {
             <div className="bg-gray-50 rounded-lg p-4 space-y-2 text-sm">
               <p className="font-medium text-gray-900">How to use it (3 steps):</p>
               <ol className="list-decimal list-inside space-y-1 text-gray-700">
-                <li>Open the <strong>HyperNexus</strong> tab in the sidebar.</li>
+                <li>Open <strong>AI &amp; Automation → HyperNexus Console</strong>.</li>
                 <li>Type a command (or click one of the example chips).</li>
                 <li>Press <strong>Run</strong> — watch it execute against your real data.</li>
               </ol>
+              {onNavigate && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('hn-console')}
+                  className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline"
+                >
+                  Open HyperNexus Console
+                </button>
+              )}
             </div>
             <div className="bg-gray-50 rounded-lg p-4 text-sm">
               <p className="font-medium text-gray-900 mb-2">Try these commands:</p>
@@ -188,12 +197,21 @@ export default function UserGuide() {
             <div className="bg-gray-50 rounded-lg p-4 space-y-2 text-sm">
               <p className="font-medium text-gray-900">How to use it:</p>
               <ol className="list-decimal list-inside space-y-1 text-gray-700">
-                <li>Open the <strong>AI Assistant</strong> tab (top of sidebar).</li>
+                <li>Open <strong>AI &amp; Automation → Assistant</strong>.</li>
                 <li>Read today&apos;s <strong>digest</strong> headline at the top.</li>
                 <li>Act on <strong>Next Best Actions</strong> (who to call first).</li>
                 <li>Check <strong>Leads Going Cold</strong> before it&apos;s too late.</li>
                 <li>Use <strong>CMA Generator</strong> and <strong>Lead Enrichment</strong> for AI research.</li>
               </ol>
+              {onNavigate && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('assistant')}
+                  className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline"
+                >
+                  Open AI Assistant
+                </button>
+              )}
             </div>
             <p className="text-sm text-gray-700">
               <strong>Why it helps humans:</strong> it removes the mental load of &quot;who should I call
@@ -212,13 +230,32 @@ export default function UserGuide() {
             <div className="bg-gray-50 rounded-lg p-4 space-y-2 text-sm">
               <p className="font-medium text-gray-900">How to build one:</p>
               <ol className="list-decimal list-inside space-y-1 text-gray-700">
-                <li>Go to <strong>HyperNexus</strong> tab → <strong>Automation Workflows</strong>.</li>
+                <li>Go to <strong>Growth → Workflow Builder</strong>.</li>
                 <li>Click <strong>New Workflow</strong>.</li>
                 <li>Pick a <strong>trigger</strong> (e.g., &quot;Communication Received&quot;).</li>
                 <li>Set a <strong>condition</strong> (e.g., body contains &quot;yes&quot;).</li>
                 <li>Add one or more <strong>steps</strong> (update stage → AI draft → create task).</li>
                 <li>Click <strong>Create Workflow</strong> — done, it&apos;s live.</li>
+                <li>Open <strong>Growth → Workflows</strong> anytime to inspect execution history and diagnoses.</li>
               </ol>
+              {onNavigate && (
+                <div className="mt-2 flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('workflow-builder')}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline"
+                  >
+                    Open Workflow Builder
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('workflows')}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline"
+                  >
+                    Open Workflows &amp; Run History
+                  </button>
+                </div>
+              )}
             </div>
             <div className="bg-purple-50 rounded-lg p-4 text-sm">
               <p className="font-medium text-purple-600 mb-1">Example &quot;do it all&quot; workflow:</p>
@@ -251,8 +288,17 @@ export default function UserGuide() {
               <strong>How it&apos;s wired:</strong> your CRM has <em>two brains</em> — the built-in
               <strong> Native</strong> engine (default) and this <strong>Control Plane</strong> engine.
               Switch between them with <code className="bg-gray-200 px-1 rounded">AI_ENGINE</code> in{' '}
-              <code className="bg-gray-200 px-1 rounded">.env</code>. See <strong>Settings → AI Engine</strong>.
+              <code className="bg-gray-200 px-1 rounded">.env</code>. See <strong>AI &amp; Automation → Engines</strong>.
             </p>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('engines')}
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline"
+              >
+                Open AI Engines
+              </button>
+            )}
           </>
         )}
 

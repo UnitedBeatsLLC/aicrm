@@ -115,7 +115,7 @@ export default function PipelineBoard() {
     setMovingLeadId(leadId);
     setActionError(null);
     try {
-      const res = await fetch(`/api/leads/${leadId}`, {
+      const res = await fetch(`/api/leads/${encodeURIComponent(leadId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ stageId: targetStageId }),

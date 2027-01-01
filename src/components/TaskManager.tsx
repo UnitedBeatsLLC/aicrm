@@ -141,7 +141,7 @@ export default function TaskManager() {
     setBusyTaskId(task.id);
     setActionError(null);
     try {
-      const res = await fetch(`/api/tasks/${task.id}`, {
+      const res = await fetch(`/api/tasks/${encodeURIComponent(task.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: task.status === 'completed' ? 'pending' : 'completed' }),
@@ -163,7 +163,7 @@ export default function TaskManager() {
     setBusyTaskId(id);
     setActionError(null);
     try {
-      const res = await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (!res.ok) {
         setActionError(await readError(res, `Failed to delete task (${res.status})`));
         return;

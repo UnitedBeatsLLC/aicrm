@@ -185,7 +185,7 @@ export default function CampaignManager() {
     setActionError(null);
     setBusyId(campaign.id);
     try {
-      const res = await fetch(`/api/campaigns/${campaign.id}`, {
+      const res = await fetch(`/api/campaigns/${encodeURIComponent(campaign.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: next }),
@@ -207,7 +207,7 @@ export default function CampaignManager() {
     setActionError(null);
     setBusyId(id);
     try {
-      const res = await fetch(`/api/campaigns/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/campaigns/${encodeURIComponent(id)}`, { method: 'DELETE' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         setActionError((body as { error?: string })?.error || 'Failed to delete campaign.');
@@ -472,7 +472,7 @@ function CampaignActivity({
   onEnrolled: () => void;
 }) {
   const { data, error, isLoading, mutate } = useSWR<ExecutionsResponse>(
-    `/api/campaigns/${campaignId}/executions?limit=25`,
+    `/api/campaigns/${encodeURIComponent(campaignId)}/executions?limit=25`,
     fetcher
   );
   const [enrollLeadId, setEnrollLeadId] = useState('');
@@ -484,7 +484,7 @@ function CampaignActivity({
     setEnrollBusy(true);
     setEnrollStatus(null);
     try {
-      const res = await fetch(`/api/campaigns/${campaignId}/enroll`, {
+      const res = await fetch(`/api/campaigns/${encodeURIComponent(campaignId)}/enroll`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ leadId: enrollLeadId }),

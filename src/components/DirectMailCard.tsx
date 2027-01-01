@@ -161,7 +161,7 @@ export default function DirectMailCard() {
     setUpdatingSendId(send.id);
     setStatusError(null);
     try {
-      const res = await fetch(`/api/mail/sends/${send.id}`, {
+      const res = await fetch(`/api/mail/sends/${encodeURIComponent(send.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
@@ -183,7 +183,7 @@ export default function DirectMailCard() {
     setDeletingTemplateId(id);
     setTemplateError(null);
     try {
-      const res = await fetch(`/api/mail/templates/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/mail/templates/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (res.ok) {
         setConfirmDeleteId(null);
         tMutate();

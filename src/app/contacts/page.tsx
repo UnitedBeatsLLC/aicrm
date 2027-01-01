@@ -403,11 +403,11 @@ export default function ContactsPage() {
               key={c.id}
               role="link"
               tabIndex={0}
-              onClick={() => router.push(`/contacts/${c.id}`)}
+              onClick={() => router.push(`/contacts/${encodeURIComponent(c.id)}`)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  router.push(`/contacts/${c.id}`);
+                  router.push(`/contacts/${encodeURIComponent(c.id)}`);
                 }
               }}
               aria-label={`Open ${displayName}`}
@@ -419,7 +419,7 @@ export default function ContactsPage() {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <Link
-                    href={`/contacts/${c.id}`}
+                    href={`/contacts/${encodeURIComponent(c.id)}`}
                     onClick={(e) => e.stopPropagation()}
                     className="font-medium hover:underline"
                   >

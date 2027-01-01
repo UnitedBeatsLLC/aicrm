@@ -68,8 +68,8 @@ const STEPS: TourStep[] = [
   {
     title: 'Make it yours',
     icon: <Palette className="w-7 h-7" />,
-    description: 'Switch light/dark, pick from 6 palettes, or dial in your own brand color with the custom color wheel.',
-    bullets: ['Theme button in the top-right corner'],
+    description: 'Set your brokerage name, logo URL, and brand accent color so the dashboard header matches your brand.',
+    bullets: ['Team & Security → Branding'],
   },
   {
     title: 'Help is always on',

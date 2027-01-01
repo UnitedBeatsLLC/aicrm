@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
+import { isValidRouteId } from '@/lib/workflows/parse-prompt';
 
 /**
  * GET /api/workflows/[id]/executions — workflow execution log (parity A4).
@@ -26,7 +27,7 @@ export async function GET(
   }
 
   const { id } = await params;
-  if (typeof id !== 'string' || !id.trim() || id.length > 128) {
+  if (!isValidRouteId(id)) {
     return NextResponse.json({ error: 'Invalid workflow id' }, { status: 400 });
   }
 

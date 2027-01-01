@@ -865,7 +865,7 @@ export default function SegmentsPage({ onNavigate }: SegmentsPageProps) {
                     return (
                       <tr key={c.id} className="hover:bg-gray-50">
                         <td className="px-4 py-2.5 font-medium text-gray-900">
-                          <Link href={`/contacts/${c.id}`} className="hover:text-blue-600 hover:underline">
+                          <Link href={`/contacts/${encodeURIComponent(c.id)}`} className="hover:text-blue-600 hover:underline">
                             {fullName}
                           </Link>
                         </td>
@@ -892,7 +892,7 @@ export default function SegmentsPage({ onNavigate }: SegmentsPageProps) {
                         </td>
                         <td className="px-4 py-2.5 text-right">
                           <Link
-                            href={`/contacts/${c.id}`}
+                            href={`/contacts/${encodeURIComponent(c.id)}`}
                             title={`Open ${fullName} profile`}
                             aria-label={`Open ${fullName} profile`}
                             className="inline-flex items-center p-1 text-gray-400 hover:text-blue-600 rounded"
