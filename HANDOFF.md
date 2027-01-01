@@ -1,6 +1,46 @@
 
 ---
 
+# HANDOFF — 2027-01-01 (Builder Loop Cycles 1–11) — v0.14.78 (2a21833)
+
+Supersedes older session notes below. Read this first on resume.
+
+## Current verified state (2027-01-01T03:08:46Z)
+
+- **Repo:** `C:\Users\hyper\workspace\coreconsole` (package `aicrm`; `workspace/aicrm/` untouched).
+- **Git:** `main` at `2a21833` (Cycle 11 code commit `2a21833` pushed to `origin/main`, `main...origin/main` = `0 0`, remote `git@github.com:UnitedBeatsLLC/aicrm.git`), version `v0.14.78` (`VERSION.md`, `package.json`, `CHANGELOG.md` agree).
+- **Runtime:** Local standalone health `http://127.0.0.1:3010/aicrm/api/health` -> `200` (`database: ok`, `schema: ok`, `uptimeSeconds: 793992`). `.next/standalone` predates recent commits (`dc7c800`..`2a21833`); do NOT run blind `next build --turbopack` without first stopping the standalone process tree holding `.next/`.
+- **Automated verification (2027-01-01T03:08:46Z):** `tsc --noEmit` PASS (`0` errors), `eslint src` PASS (`0` errors, `0` warnings across all of `src/`), `vitest run` PASS (`33/33` files, `337/337` tests, including `src/lib/workflows/parse-prompt.test.ts` `4/4`, `src/lib/help.test.ts` `5/5`, `src/lib/auth/invite-token.test.ts` `4/4`, `src/lib/auth/validate.test.ts` `8/8`, `src/lib/crm/validate.test.ts` `22/22`, `src/lib/provisioning/bundle.test.ts` `12/12`), static UI audits `COMPONENTS=57 UNMOUNTED=0`, `RAW_DIALOGS=0`, `DEAD_STUBS=0`, `RAW_API_HREF=0`, `UNHARDENED_FETCH_UI=0` (excluding `FetchBasePathShim.tsx`), `UNENCODED_CLIENT_URLS=0`, `STALE_NAV_COPY=0`, `git diff --check` clean.
+- **Live browser / Edge CDP `:9222`:** **UNVERIFIED** (`127.0.0.1:9222` refused connection, `WinError 10061`; user browser untouched).
+- **Fleet-state save:** HyperNexus L2 memory `mem-fc13cbe6fa0360f1` (`cycle: "11"`, `ts: "2027-01-01T03:08:46Z"`, verified via `hypernexus_memory_search` `count: 1, source: "fts"`).
+
+## Shipped in Builder Loop Cycle 11 (`2a21833`, pushed & logged in `report.md` + HyperNexus `[fleet-state]`)
+
+- **Workflow execution history UI & API hardening:**
+  - Added `src/app/api/workflows/[id]/route.ts` (`PATCH` `name`/`isActive` and `DELETE`, guarded by `requirePermission('workflows', 'update'|'delete')`, `sessionTenantId()`, `isValidRouteId(id)`, plain-object JSON guard, tenant-scoped queries).
+  - Replaced dead `INCOMING_SMS`/`UPDATE_STAGE` mock parsing in `POST /api/workflows` (`src/app/api/workflows/route.ts`) with pure deterministic `parseWorkflowPrompt()` (`src/lib/workflows/parse-prompt.ts`, `+4` Vitest tests in `parse-prompt.test.ts`) emitting live `triggerWorkflows()` `TriggerEvent` and `WorkflowAction` shapes.
+  - Unified `isValidRouteId()` in `GET /api/workflows/[id]/executions`; hardened `auth/logout` (`try/catch`), `campaigns/[id]/enroll` (ID/object/leadId guards), `communications` (`contactId`/plain-object/`body`/`channel`/`subject` bounds), and `segments` + `segments/[id]` (plain-object/`name`/ID guards).
+  - Wired per-workflow execution logs and `describeWorkflowDiagnosis()` reasons into both `WorkflowManager.tsx` (`Growth -> Workflows`) and `WorkflowBuilder.tsx` (`Growth -> Workflow Builder`), with honest role gating via `can(role, 'workflows', 'create'|'update'|'delete')`, `PATCH` pause/activate, inline two-step delete, React 19-safe state removal, and `onNavigate('workflow-builder')` jump links.
+- **Client URL encoding & help/guide navigation parity:**
+  - Encoded dynamic path and query parameters across client `fetch()`, `useSWR()`, `router.push()`, and `href` calls in 18 UI files and sanitized `mailto:`/`tel:` links in `src/app/contacts/[id]/page.tsx` (`UNENCODED_CLIENT_URLS=0`).
+  - Synced `src/lib/help.ts` (automatically updates `/api/help`), `UserGuide.tsx`, `OnboardingTour.tsx`, and `HyperNexusGuide.tsx` to live `DashboardShell.tsx` navigation paths (including `Team & Security -> Branding` replacing stale top-right theme-switcher copy, and `Growth -> Workflows` / `Growth -> Workflow Builder`); added `src/lib/help.test.ts` (`+5` Vitest tests) verifying every `HELP_TOPICS`, `VIDEO_GUIDES`, and `SetupChecklist` target tab against live `DashboardShell.tsx` routes.
+- **Docs reconciliation:** Updated `TODO.md` (marked workflow execution history UI done), `ROADMAP.md` (reconciled A4 workflow logs, Resend/Twilio transport status, and validation/nav guards), and `docs/parity/PARITY.md` (added dated 2027-01-01 One UI by Default reconciliation banner preserving the legal we-copy / we-do-not-copy boundary).
+
+## Non-obvious discoveries (Cycle 11)
+
+- `triggerWorkflows()` in `src/lib/hypernexus/workflows.ts` is the live runtime workflow engine (`communication_received`, `lead_updated`, `listing_status_changed`); `WorkflowManager.tsx` and `WorkflowBuilder.tsx` both read/write the exact same `Workflow` + `WorkflowExecutionLog` tables, and both now consume `GET /api/workflows/[id]/executions`.
+- `BUILTIN_ROLE_GRANTS` (`src/lib/auth/permissions.ts:93-139`) gives `agent` `workflows: ['read']` only, while `admin` and `brokerage_admin` hold `workflows.manage`; `WorkflowManager.tsx` and `WorkflowBuilder.tsx` check `can(role, 'workflows', ...)` via `GET /api/auth/me`.
+- `src/app/api/help/route.ts` dynamically imports `HELP_TOPICS` from `src/lib/help.ts`, so editing `src/lib/help.ts` keeps `/api/help`, `HelpCenter.tsx`, and `HelpChat.tsx` automatically in sync.
+- `BrandChrome.tsx` has NO top-right theme switcher; tenant branding/accent color lives in `Team & Security -> Branding` (`tab: 'branding'`). `ModelManager.tsx:11,38-53` hosts `Resend` and `Twilio` delivery keys directly, so `src/lib/onboarding/checklist.ts:77` (`tab: 'models'`) is accurate.
+- `docs/parity/PARITY.md` now carries a dated 2027-01-01 One UI by Default banner so no future agent re-introduces a blanket `parity | enhanced` mode switch or feature-flag tier gate.
+
+## Remaining blockers & next queued work
+
+- **Blocked on Robert:** live Resend/Twilio API keys (wiring + vault/models UI shipped; sends stay in console-mock mode); prototype SPA in `public/` disposition (owner call); M4 reputation/reviews credentials; Edge CDP `:9222` port binding for live browser/Muse.ai sweeps.
+- **Next queued (Cycle 12+):** Audit and harden remaining secondary `[id]` API routes (campaigns/leads/hypernexus workflows), evaluate Phase 3/4 gaps (funnel analytics, single-property site generator, or optional `listing-sync`/`delivery` re-export cleanup), and run live Edge CDP `:9222` / Muse.ai dual-agent verification once port `:9222` is bound on the user's Edge process.
+
+---
+
 # HANDOFF — 2027-01-01 (Builder Loop Cycles 1–10) — v0.14.78 (921b3ea)
 
 Supersedes older session notes below. Read this first on resume.

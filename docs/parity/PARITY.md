@@ -1,4 +1,26 @@
 # Parity Architecture — Competitor-Aligned UI with a Superior Layer Behind a Switch
+
+> **RECONCILED 2027-01-01 (v0.14.78) — One UI by Default supersedes the mode-switch draft.**
+>
+> Robert's Dec 18, 2026 **One UI by Default (FINAL)** ruling (`TODO.md`,
+> `ROADMAP.md`) governs the product UI and supersedes the `parity | enhanced`
+> two-mode switch and feature-flag architecture drafted in §5 below, as well as
+> the §4 assumption that `coreconsole` is not a parity target:
+>
+> - **One user interface by default.** Nothing is hidden under an "Advanced"
+>   toggle or behind a `parity | enhanced` mode switch. Capabilities live on the
+>   single `DashboardShell` surface organized into 5 sections and 42 tabs.
+> - **Competitor parity remains the UX bar** across the seven-product set
+>   (Follow Up Boss, kvCORE, GoHighLevel, HubSpot, BoomTown, Wise Agent,
+>   LionDesk): match their layout conventions, mental model, and capability.
+> - **The legal we-copy / we-do-not-copy boundary (§2) remains binding:** match
+>   structure, placement, terminology, and workflows; never copy a competitor's
+>   logo, wordmark, icon artwork, colour palette, typeface licensing, or
+>   photography/illustration.
+> - Historical drafts and 2026-12-08/09 audit notes below are preserved for
+>   audit traceability; do not re-introduce a blanket `parity | enhanced` mode
+>   gate without a direct ruling from Robert.
+
 > # ⚠ SUPERSEDED — read `aicrm/docs/PARITY.md` instead
 >
 > **Corrected 2026-12-08.** This document is a parallel, **narrower** draft of a spec

@@ -78,11 +78,13 @@ Added after the 2026-12-06 audit found the service down, `npm install` failing,
 - [x] Campaign CRUD + drip step sequencing (schema + API + UI)
 - [x] Campaign **execution scheduler** — done v0.14.26. Hourly dispatcher with atomic
       claim (`updateMany` on `status:"queued"`), honest per-step outcomes written to
-      `CampaignExecutionLog`. The remaining gap is real delivery providers (below)
-      and surfacing those logs in the UI (see Phase 3.1).
+      `CampaignExecutionLog`. Execution logs and diagnosis reasons are surfaced in
+      `CampaignManager` (Phase 3.1), and trigger-workflow execution history is surfaced in
+      `WorkflowManager` and `WorkflowBuilder` (v0.14.78).
 - [x] Social OAuth integration framework (connect/disconnect/token storage)
 - [ ] Agentic Content Creator: AI research → copy → media → schedule (needs LLM + social execution wiring)
-- [ ] SMS/Email delivery providers (Twilio, Resend, SendGrid integration)
+- [x] SMS/Email delivery providers (Twilio, Resend) — HTTP transports + Vault/Model Manager
+      credential resolution shipped in v0.14.77 (`3b96dac`); live sends await Robert supplying keys.
 - [ ] Custom text-code generation for physical property signs
 
 ### Phase 3.1 — Competitor-synthesis gaps (from the 2026-12-09 7-product walkthrough)
@@ -97,7 +99,9 @@ Priority order:
 1. **[x] GoHighLevel-style execution logs (A4) — "why did nothing happen?"**
    Done v0.14.46: `/api/campaigns/:id/executions` with diagnosis reasons,
    enroll API that writes `CampaignExecutionLog`, `CampaignManager` activity
-   panel, real enqueue in `startCampaign`.
+   panel, real enqueue in `startCampaign`. Trigger-workflow execution history UI
+   also completed in v0.14.78 across `WorkflowManager` and `WorkflowBuilder`
+   (`GET /api/workflows/[id]/executions` + diagnosis reasons).
 2. **[x] kvCORE "how much of your business is automated" dashboard card**
    Done v0.14.47: `src/lib/campaigns/automation-share.ts` (unit-tested) +
    `/api/insights/automation` + Automation Share tab in Growth.
@@ -158,9 +162,11 @@ mental model; differentiators are additional tabs/sections, not a second mode.
   `/api/hypernexus/*` routes in `DashboardShell`.
 - [ ] **`src/lib/listing-{providers,status,sync}.ts` and legacy `src/lib/delivery.ts` wrapper** —
   optional cleanup to fold legacy re-exports into `src/lib/listing-sync.ts` and `src/lib/delivery/`.
-- [x] **Typed input-validation layer.** Centralized pure validators added in `src/lib/crm/validate.ts`
-  (v0.14.78, 22 unit tests) and `src/lib/auth/validate.ts` (v0.14.78), adopted across
-  CRM and auth routes without adding extra runtime dependencies.
+- [x] **Typed input-validation & navigation-parity guards.** Centralized pure validators added in `src/lib/crm/validate.ts`
+  (v0.14.78, 22 unit tests), `src/lib/auth/validate.ts` (v0.14.78), and `src/lib/workflows/parse-prompt.ts`
+  (v0.14.78), adopted across CRM, auth, and workflow routes alongside `src/lib/help.test.ts`, which
+  verifies every `HELP_TOPICS`, `VIDEO_GUIDES`, and `SetupChecklist` target tab against live `DashboardShell.tsx`
+  routes and prevents stale navigation copy.
 
 ## Phase 6: Telephony & WebRTC Hooks
 - [ ] Implement database tables for telephony states, call logs, and transcriptions.

@@ -1,6 +1,6 @@
 # Short-Term TODOs
 
-> Refreshed 2027-01-01 against the running codebase (v0.14.78). Items marked ✅ were verified against tests, static scans, or a live check, not carried forward from memory.
+> Refreshed 2027-01-01 (Cycle 11) against the running codebase (v0.14.78). Items marked ✅ were verified against tests, static scans, or a live check, not carried forward from memory.
 
 ## 🔴 P0 — Done This Session
 
@@ -84,8 +84,13 @@
 - [x] **HubSpot-style craft pass** — empty states, contextual tooltips on icon
       buttons, first-run onboarding (`OnboardingTour`, `SetupChecklistCard`, and
       Zero-Ambiguity Affordances across CRM panels completed in v0.14.78).
-- [ ] **Trigger workflow execution history in UI** — `GET /api/workflows/[id]/executions`
-      is implemented and scoped; surface per-workflow execution history in `WorkflowManager`.
+- [x] **Trigger workflow execution history in UI** — completed 2027-01-01 (v0.14.78).
+      `WorkflowManager` (`Growth → Workflows`) and `WorkflowBuilder` (`Growth → Workflow Builder`)
+      both surface per-workflow execution logs and diagnosis reasons from
+      `GET /api/workflows/[id]/executions`. Added `PATCH`/`DELETE /api/workflows/[id]`
+      (role-gated via `workflows.update`/`delete`), replaced dead mock prompt parsing in
+      `POST /api/workflows` with runtime-aligned `parseWorkflowPrompt`, and guarded
+      role-gated management controls in the UI.
 
 > **One UI by Default (Robert's Dec 18 FINAL ruling, 22:41 — supersedes the old
 > Advanced-toggle doctrine):** default is ONE user interface. Nothing is hidden under
