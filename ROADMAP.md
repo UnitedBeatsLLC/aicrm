@@ -131,8 +131,8 @@ mental model; differentiators are additional tabs/sections, not a second mode.
 - [x] Contact detail page (activities, communications, quick actions)
 - [x] Task management with priorities & follow-ups
 - [x] Team management (invites, roles, commission splits)
-- [ ] Funnel & Page Builder with analytics
-- [ ] Single Property Site generator
+- [x] Funnel & Page Builder with analytics *(shipped in v0.14.79: authenticated funnel & landing-page CRUD, real DB lead counters, public branded `/p/[funnelId]/[slug]` pages, and rate-limited lead capture feeding CRM contacts & leads)*
+- [x] Single Property Site generator *(shipped in v0.14.79: `single-property` and `open-house` starter templates inside `Growth -> Funnels` with property address/price highlights, publish toggle, and live public link preview)*
 - [ ] Automated lead enrichment (background web-scrubbing agent)
 - [ ] Full competitor feature parity across the **seven-product set**
   *(was "Full Lofty feature parity" — **Lofty is not in the owner's competitor set**.
@@ -155,13 +155,16 @@ mental model; differentiators are additional tabs/sections, not a second mode.
 - [ ] PostgreSQL production deployment (adapter ready, needs hosted DB + `prisma migrate deploy`)
 - [ ] Redis-based rate limiting for multi-instance deployments
 
-### Structural refactors (reconciled 2027-01-01, v0.14.78)
-- [x] **Dashboard consolidation.** Completed in v0.14.10–0.14.78: `DashboardShell` mounts
-  all 5 sections and all 57 `src/components/*.tsx` panels are reachable (`0` unmounted components).
+### Structural refactors (reconciled 2027-01-01, v0.14.79)
+- [x] **Dashboard consolidation.** Completed in v0.14.10–0.14.79: `DashboardShell` mounts
+  all 5 sections and all 58 `src/components/*.tsx` panels are reachable (`0` unmounted components).
 - [x] **Consolidate HyperNexus surface.** Consolidated under the `hn-console` tab and unified
   `/api/hypernexus/*` routes in `DashboardShell`.
-- [ ] **`src/lib/listing-{providers,status,sync}.ts` and legacy `src/lib/delivery.ts` wrapper** —
-  optional cleanup to fold legacy re-exports into `src/lib/listing-sync.ts` and `src/lib/delivery/`.
+- [x] **Clarify `listing-status.ts` and `delivery.ts` boundary (verified 2027-01-01, v0.14.79).**
+  `src/lib/listing-status.ts` is intentionally client-safe (4 `'use client'` callers) and must not be merged
+  into server-side `src/lib/listing-sync.ts`. `src/lib/delivery.ts` is the unified delivery orchestrator used by
+  workflows and the campaign scheduler (now tenant-scoped via `resolveDestination(contactId, channel, tenantId)`).
+  Only `src/lib/listing-providers.ts` remains an optional re-export cleanup.
 - [x] **Typed input-validation & navigation-parity guards.** Centralized pure validators added in `src/lib/crm/validate.ts`
   (v0.14.78, 22 unit tests), `src/lib/auth/validate.ts` (v0.14.78), and `src/lib/workflows/parse-prompt.ts`
   (v0.14.78), adopted across CRM, auth, and workflow routes alongside `src/lib/help.test.ts`, which

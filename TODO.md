@@ -1,6 +1,6 @@
 # Short-Term TODOs
 
-> Refreshed 2027-01-01 (Cycle 11) against the running codebase (v0.14.78). Items marked ✅ were verified against tests, static scans, or a live check, not carried forward from memory.
+> Refreshed 2027-01-01 (Cycle 12) against the running codebase (v0.14.79). Items marked ✅ were verified against tests, static scans, or a live check, not carried forward from memory.
 
 ## 🔴 P0 — Done This Session
 
@@ -91,6 +91,16 @@
       (role-gated via `workflows.update`/`delete`), replaced dead mock prompt parsing in
       `POST /api/workflows` with runtime-aligned `parseWorkflowPrompt`, and guarded
       role-gated management controls in the UI.
+- [x] **Funnel & Single-Property Site Builder + Public Lead Capture** — completed 2027-01-01 (v0.14.79).
+      Closed `ROADMAP.md:134-135` with zero Prisma schema migrations: pure validation/templates/stats
+      (`src/lib/funnels/landing-page.ts`, 8 Vitest tests), authenticated CRUD (`/api/funnels`,
+      `/api/funnels/[id]`, `/api/funnels/[id]/pages`, `/api/funnels/[id]/pages/[pageId]`), public branded
+      landing pages (`/p/[funnelId]/[slug]`), and rate-limited lead capture (`POST /api/public/funnels/[id]/pages/[slug]/lead`)
+      feeding tenant-scoped CRM contacts, leads, and activity notes, exposed in `FunnelBuilder.tsx`.
+- [x] **Dynamic `[id]` route ID guards, workflow/delivery tenant isolation, & Social Planner hardening** — completed 2027-01-01 (v0.14.79).
+      Centralized `isValidRouteId()` across 21 dynamic `[id]`/`[milestoneId]` routes, enforced fail-closed tenant scoping
+      in `resolveDestination()` / `executeAction()`, aligned `PATCH`/`DELETE /api/social/posts/[id]` and `DELETE /api/social`,
+      and added `can()` role gating plus inline two-step disconnect/delete in `SocialStudio.tsx` and `WorkflowBuilder.tsx`.
 
 > **One UI by Default (Robert's Dec 18 FINAL ruling, 22:41 — supersedes the old
 > Advanced-toggle doctrine):** default is ONE user interface. Nothing is hidden under

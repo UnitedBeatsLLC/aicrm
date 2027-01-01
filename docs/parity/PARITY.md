@@ -1,6 +1,6 @@
 # Parity Architecture — Competitor-Aligned UI with a Superior Layer Behind a Switch
 
-> **RECONCILED 2027-01-01 (v0.14.78) — One UI by Default supersedes the mode-switch draft.**
+> **RECONCILED 2027-01-01 (v0.14.79) — One UI by Default supersedes the mode-switch draft.**
 >
 > Robert's Dec 18, 2026 **One UI by Default (FINAL)** ruling (`TODO.md`,
 > `ROADMAP.md`) governs the product UI and supersedes the `parity | enhanced`
@@ -13,6 +13,8 @@
 > - **Competitor parity remains the UX bar** across the seven-product set
 >   (Follow Up Boss, kvCORE, GoHighLevel, HubSpot, BoomTown, Wise Agent,
 >   LionDesk): match their layout conventions, mental model, and capability.
+>   In v0.14.79, Funnel & Single-Property Site Builder + public branded lead
+>   capture (`Growth -> Funnels`, `/p/[funnelId]/[slug]`) shipped on this surface.
 > - **The legal we-copy / we-do-not-copy boundary (§2) remains binding:** match
 >   structure, placement, terminology, and workflows; never copy a competitor's
 >   logo, wordmark, icon artwork, colour palette, typeface licensing, or

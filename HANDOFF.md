@@ -1,3 +1,42 @@
+---
+
+# HANDOFF — 2027-01-01 (Builder Loop Cycles 1–12) — v0.14.79 (33a24d4)
+
+Supersedes older session notes below. Read this first on resume.
+
+## Current verified state (2027-01-01T05:29:32Z)
+
+- **Repo:** `C:\Users\hyper\workspace\coreconsole` (package `aicrm`; `workspace/aicrm/` untouched).
+- **Git:** `main` at `33a24d4` (Cycle 12 code commit `33a24d4` pushed to `origin/main`, `main...origin/main` = `0 0`, remote `git@github.com:UnitedBeatsLLC/aicrm.git`), version `v0.14.79` (`VERSION.md`, `package.json`, `CHANGELOG.md` agree).
+- **Runtime:** Local standalone health `http://127.0.0.1:3010/aicrm/api/health` -> `200` (`database: ok`, `schema: ok`, `uptimeSeconds: 802713`). `.next/standalone` predates recent commits (`dc7c800`..`33a24d4`); do NOT run blind `next build --turbopack` without first stopping the standalone process tree holding `.next/`.
+- **Automated verification (2027-01-01T05:29:32Z):** `tsc --noEmit` PASS (`0` errors), `eslint src` PASS (`0` errors, `0` warnings across all of `src/`), `vitest run` PASS (`34/34` files, `346/346` tests, including `src/lib/funnels/landing-page.test.ts` `8/8`, `src/lib/crm/validate.test.ts` `23/23`, `src/lib/help.test.ts` `5/5`, `src/lib/workflows/parse-prompt.test.ts` `4/4`), static UI audits `COMPONENTS=58 UNMOUNTED=0`, `RAW_DIALOGS=0`, `UNENCODED_CLIENT_URLS=0`, `BOM_FILES=[]`, `git diff --check` clean.
+- **Live browser / Edge CDP `:9222`:** **UNVERIFIED** (`127.0.0.1:9222` refused connection, `WinError 10061`; user browser untouched).
+- **Fleet-state save:** HyperNexus L2 memory `mem-cede8cc4c5559164` (`cycle: "12"`, `ts: "2027-01-01T05:29:32Z"`, verified via `hypernexus_memory_search` `source: "l2-fts"`).
+
+## Shipped in Builder Loop Cycle 12 (`33a24d4`, pushed & logged in `report.md` + HyperNexus `[fleet-state]`)
+
+- **Funnel & Single-Property Site Builder + Public Lead Capture (`ROADMAP.md:134-135`, zero Prisma migration):**
+  - Added `src/lib/funnels/landing-page.ts` (+ `landing-page.test.ts`, `8/8` Vitest tests): strict funnel/page/domain/slug validation, legacy `/home` + `home` compatibility (`slugLookupCandidates`), 4 starter templates (`single-property`, `open-house`, `lead-capture`, `custom`), public lead capture parser, and honest DB lead aggregation (`aggregateFunnelStats`).
+  - Added authenticated management APIs: `GET/POST /api/funnels` (real `stats` + `summary` from `Contact.source = funnel:<funnelId>:<slug>`), `PATCH/DELETE /api/funnels/[id]`, `POST /api/funnels/[id]/pages`, and `PATCH/DELETE /api/funnels/[id]/pages/[pageId]` (`workflows.{read,create,update,delete}`, tenant-scoped).
+  - Added public branded delivery & rate-limited lead capture: `src/app/p/[funnelId]/[slug]/page.tsx` (`force-dynamic`, `published: true` only, tenant-branded), `src/components/LandingPageCaptureForm.tsx`, and `POST /api/public/funnels/[id]/pages/[slug]/lead` (`15/min` IP rate limit, `companyFax` honeypot, tenant-scoped contact dedup + Lead/Activity creation, `Cache-Control: no-store`). Strictly allowlisted via exact regexes in `src/middleware.ts` (`/^\/p\/[^/]+\/[^/]+$/` and `/^\/api\/public\/funnels\/[^/]+\/pages\/[^/]+\/lead$/` — never `/api/funnels/`).
+  - Upgraded `src/components/FunnelBuilder.tsx` (`Growth -> Funnels`) with role gating, real DB counters, funnel edit/two-step delete, starter-template picker, landing-page editor, publish toggle, and public link preview/copy; added `funnels-landing-pages` help topic in `src/lib/help.ts`.
+- **Workflow/delivery cross-tenant isolation, dynamic `[id]` route guards, & Social Planner hardening:**
+  - Fixed cross-tenant contact/lead leak in `src/lib/delivery.ts` (`resolveDestination(contactId, channel, tenantId?)` scopes via `findFirst`) and `src/lib/hypernexus/workflows.ts` (`executeAction(action, payload, tenantId)` fails closed on cross-tenant `contactId`/`leadId`).
+  - Exported shared `isValidRouteId()` from `src/lib/crm/validate.ts` (+1 unit test, `23/23` passing) and adopted it across 21 dynamic `[id]`/`[milestoneId]` routes; wrapped `sessionTenantId()` in `try/catch` where missing; aligned `reports/saved/[id]` to return `401` when `!session.agentId`. All 34 dynamic API routes now enforce explicit ID/platform validation.
+  - Hardened Social Planner APIs & UI: `PATCH /api/social/posts/[id]` now requires `campaigns.update` (was `create`) + `isValidRouteId(id)` and adds tenant-scoped `DELETE /api/social/posts/[id]` (`campaigns.delete`); `POST /api/social/posts` pre-checks tenant connected `SocialAccount`s before LLM generation (`400` if 0 match); `DELETE /api/social` accepts `accountId` or `platform` (`404` on 0 deleted); wired `can()` role gating + inline two-step account disconnect & post delete in `SocialStudio.tsx` and `can()` role gating in `WorkflowBuilder.tsx`.
+- **Docs & version bump:** Reconciled `VERSION.md`, `package.json`, and `CHANGELOG.md` to `0.14.79`; updated `ROADMAP.md` (closed Funnel & Page Builder, Single Property Site generator, and `listing-status.ts`/`delivery.ts` boundary note), `TODO.md`, and `docs/parity/PARITY.md`.
+
+## Non-obvious discoveries (Cycle 12)
+
+- Legacy `POST /api/funnels` created the Home page with leading-slash `slug: '/home'`, whereas `normalizePageSlug('home')` strips leading slashes — `slugLookupCandidates()` always checks both `[normalized, '/' + normalized]` so legacy and new pages resolve identically.
+- `src/lib/listing-status.ts` has 4 `'use client'` callers and MUST remain client-safe (do not merge into server-side `src/lib/listing-sync.ts`); `src/lib/delivery.ts` is the single unified orchestrator used by workflows and the campaign scheduler.
+- `PUBLIC_PATH_PATTERNS` in `src/middleware.ts` now allowlists `/p/[funnelId]/[slug]` and `/api/public/funnels/[id]/pages/[slug]/lead` with exact regexes while keeping `/api/funnels/**` strictly authenticated (`401` verified unauthenticated on `:3010`).
+- `report.md` contains historical UTF-8 bytes (`0xe2...`); append new cycle blocks as strict ASCII (`open('report.md', 'ab')`), and always decode/encode existing lines as UTF-8.
+
+## Remaining blockers & next queued work
+
+- **Blocked on Robert:** live Resend/Twilio API keys (wiring + vault/models UI shipped; sends stay in console-mock mode); prototype SPA in `public/` disposition (owner call); M4 reputation/reviews credentials; Edge CDP `:9222` port binding for live browser/Muse.ai sweeps.
+- **Next queued (Cycle 13+):** Phase 4 automated lead enrichment (background web-scrubbing agent / `enrichedData` surfacing), Unified Inbox density pass vs Follow Up Boss, optional `listing-providers.ts` re-export cleanup, and live Edge CDP `:9222` / Muse.ai dual-agent verification once port `:9222` is bound on the user's Edge process.
 
 ---
 
