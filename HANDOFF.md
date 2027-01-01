@@ -1,6 +1,50 @@
 
 ---
 
+# HANDOFF — 2027-01-01 (Builder Loop Cycles 1–10) — v0.14.78 (921b3ea)
+
+Supersedes older session notes below. Read this first on resume.
+
+## Current verified state (2027-01-01T01:23:03Z)
+
+- **Repo:** `C:\Users\hyper\workspace\coreconsole` (package `aicrm`; `workspace/aicrm/` untouched).
+- **Git:** `main` at `921b3ea` (Cycle 10 code commit `921b3ea` pushed to `origin/main`, `main...origin/main` = `0 0`, remote `git@github.com:UnitedBeatsLLC/aicrm.git`), version `v0.14.78` (`VERSION.md`, `package.json`, `CHANGELOG.md` agree).
+- **Runtime:** Local standalone health `http://127.0.0.1:3010/aicrm/api/health` -> `200` (`database: ok`, `schema: ok`, `uptimeSeconds: 787606`). `.next/standalone` predates recent commits (`dc7c800`..`921b3ea`); do NOT run blind `next build --turbopack` without first stopping the standalone process tree holding `.next/`.
+- **Automated verification (2027-01-01T01:23:03Z):** `tsc --noEmit` PASS (`0` errors), `eslint src` PASS (`0` errors, `0` warnings across all of `src/`), `vitest run` PASS (`31/31` files, `328/328` tests, including `src/lib/auth/invite-token.test.ts` `4/4`, `src/lib/auth/validate.test.ts` `8/8`, `src/lib/crm/validate.test.ts` `22/22`, `src/lib/provisioning/bundle.test.ts` `12/12`), static UI audits `RAW_ALERTS=0`, `RAW_CONFIRMS=0`, `PLACEHOLDER_LEAKS=0`, `RAW_API_HREF=0`, `MISSING_ICON_LABELS_ALL=0`, `UNHARDENED_FETCH_UI=0` (excluding `FetchBasePathShim.tsx`), `git diff --check` clean.
+- **Live browser / Edge CDP `:9222`:** **UNVERIFIED** (`127.0.0.1:9222` refused connection, `WinError 10061`; user browser untouched).
+
+## Shipped across Builder Loop Cycles 1–10 (all pushed & logged in `report.md` + HyperNexus `[fleet-state]`)
+
+- **Cycles 1–9 (`6b6f3fc..ff3a8e9`):** Craft pass, `SegmentsPage`/`CoworkDashboard` live wiring, raw `alert()` removal, `HelpCenter`/`ContactList` reconciliation, `crm/validate.ts` + IDOR closures, `ContactManager` + 0/0 ESLint, auth validators/routes/pages + Sign Out, secondary CRM APIs + inline two-step confirms, and full secondary UI/API hardening (`324/324` tests). See Cycle 9 handoff section below for full per-cycle details.
+- **Cycle 10 (`921b3ea`):** Tightened `src/middleware.ts` `PUBLIC_PATHS` segment boundaries + strict regex allowlist for public `/api/links/[id]/redirect` (without exposing `/api/links`); added IP rate limiting on `/api/links/[id]/redirect` and tenant-scoped `DELETE /api/links/[id]`; added `try/catch` and input/ID guards across `auth/me`, `auth/verify-email`, `settings/branding`, `workflows/[id]/executions`, `team/roles`, `offers/[id]`, and `/api/router`; wrapped `auth/register` in `$transaction` and wired single-use invite tokens end-to-end (`src/lib/auth/invite-token.ts`, `/api/team/invite`, `/register?invite=...&email=...`); fixed `documents/*` brokerage-scoped `AgentProfile` resolution (closing IDOR and `Agent` vs `AgentProfile` FK bug), query/ID validation, filename/`Content-Disposition` sanitization, and orphaned upload cleanup; fixed React 19 concurrent-mode optimistic rollback bugs in `ApprovalQueueAdapter.tsx` and `CoworkDashboard.tsx`, `PermissionMatrix.tsx` `saveOk` wipe, `DomainSettingsCard.tsx` SWR error handling, `CustomReportBuilder.tsx` saved-report run/delete/error handling, `AgentAuditAdapter`/insight cards error/alert/Retry handling, inline two-step delete in `SegmentsPage.tsx` & `TriggerLinksCard.tsx`, and `encodeURIComponent` in `FunnelBuilder.tsx`/`SocialStudio.tsx`; added `src/lib/auth/invite-token.test.ts` (`4/4`) and updated `src/lib/auth/validate.test.ts` (`8/8`); reconciled stale orphan/version entries in `TODO.md` and `ROADMAP.md`.
+
+## Non-obvious discoveries (Cycles 4–10)
+
+- `session.agentId` stores `Agent.id` (not `User.id`), linked to `Brokerage.id`; `GET /api/auth/me` is callable by any authenticated brokerage session and is the standard client role check via `can()`.
+- `BrokerageSession` carries `brokerageId` (not `tenantId`); cross-model references between `brokerageId`-scoped models (`Property`/`Team`/`Secret`/`Offer`/`Transaction`/`Document`/`ApprovalQueue`/`AgentAuditLog`) and `tenantId`-scoped models (`Contact`/`Campaign`/`Workflow`/`TriggerLink`/`Funnel`/`SocialAccount`) must resolve `Brokerage.tenantId` via `src/lib/auth/tenant.ts` (`sessionTenantId()`).
+- ID-space split in `prisma/schema.prisma`: `User.agentProfile` -> `Agent` (`Property.listingAgentId`, `Team.leadAgentId` [`@unique`] -> `Agent.id`), whereas `Transaction.agentId` and `Document.agentId` -> legacy `AgentProfile.id` (never pass raw `session.agentId` into `Transaction.agentId` or `Document.agentId`; verify against `prisma.agentProfile.findFirst({ where: { id, brokerageId } })`).
+- `Document` upload/download routes must sanitize `fileName` and `Content-Disposition` values (strip control chars `[\r\n\x00-\x1f\x7f]`, quotes, and non-ASCII) or `NextResponse` throws `TypeError: Invalid header value` (`500`); unlink written files if `prisma.document.update` throws.
+- React 19 concurrent-mode optimistic rollback trap: never assign a local `let removed` variable inside a `setState((prev) => { ... })` updater and read it in `catch` — React may defer updater execution. Compute `const removed = state.find(...)` before calling `setState`.
+- `src/middleware.ts` `PUBLIC_PATHS` uses exact segment checks (`pathname === p || pathname.startsWith(p + '/')`) plus `PUBLIC_PATH_PATTERNS` (`/^\/api\/links\/[^/]+\/redirect$/`) so public click redirects work without exposing authenticated `/api/links` or `/api/links/[id]`.
+- `VerificationToken` stores team invites as `invite:<brokerageId>:<teamId|->:<email>` (`src/lib/auth/invite-token.ts`) and `/register` accepts `?invite=<token>&email=<email>` inside `<Suspense>` + `useSearchParams()` without requiring a Prisma migration.
+- `WorkflowAction` (`prisma/schema.prisma:624-630`) has `{ id, workflowId, type, config }` (no `orderIndex` column); `WorkflowBuilder.tsx` expects flat `actions: [{ type, ...config }]`, `status: 'active' | 'paused'`, `triggerEvent`, `triggerCondition`, `runCount`, `lastRunAt` from `/api/hypernexus/workflows`, and `triggerWorkflows()` reads `workflow.triggers[0].config` directly as `TriggerCondition | null`. `GET /api/workflows/[id]/executions` currently has 0 UI callers.
+- Next.js App Router forbids arbitrary named exports from `src/app/api/**/route.ts`; keep route helpers module-private inside each route file.
+- `register/route.ts` and `setup-templates/[id]/apply/route.ts` create `Pipeline` rows with `isDefault: false`; pipeline/import queries must fall back to the oldest brokerage pipeline rather than filtering only `isDefault: true`.
+- `DashboardShell.tsx` only mounts lazy panels after `visited.has(tab.id)`; tab jumps from Help Center or ContactManager must use the `onNavigate` prop rather than one-shot window events on unvisited tabs.
+- `Contact` schema has nullable `lastName` and NO `city`/`state`/`notes`/`isLead` columns (`isLead` derives from `leads[0]`, `notes` persist as `Activity` rows); `User.name` is also nullable (`String?`), and `User` has no `emailVerified` column. `ApiKey` has no `tenantId` column (global provider keys).
+- Raw `<a href="/api/...">` links bypass Next.js's `basePath: '/aicrm'` rewrite (just like `window.open('/api/...')` and `new URL(...)`), so authenticated downloads must use `fetch('/api/...')` -> `Blob` object URL or explicit `BASE_PATH`.
+- Role-grant asymmetry: `GET /api/settings/branding` and `GET /api/ai/engines` require `settings.read` (403 for `agent` role); client components calling them (e.g. `OnboardingTour`, `EngineSelector`) must handle 403 gracefully rather than crashing. `admin.reports` now includes `['read', 'create', 'update', 'delete', 'manage']`.
+- `src/app/api/calculators` does not exist as a route directory — calculators are pure compute in `src/lib/calculators/` (12 unit tests in `calculators.test.ts`).
+
+## Remaining blockers & next queued work
+
+- **Blocked on Robert:** live Resend/Twilio API keys (wiring + vault UI shipped; sends stay in mock mode); prototype SPA in `public/` disposition; M4 reputation/reviews credentials; Edge CDP `:9222` port binding for live browser/Muse.ai sweeps.
+- **Next queued (Cycle 11+):** Surface workflow execution history (`GET /api/workflows/[id]/executions`) in `WorkflowManager.tsx`, audit remaining P2/P3 parity gaps and unencoded URL params across remaining CRM cards/pages, and run live Edge CDP `:9222` / Muse.ai dual-agent verification once port `:9222` is bound on the user's Edge process.
+
+---
+
+---
+
 # HANDOFF — 2026-12-31 (Builder Loop Cycles 1–9) — v0.14.78 (`8d11f0d`)
 
 Supersedes older session notes below. Read this first on resume.
