@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission, type BrokerageSession } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
-import { parseTaskPatch } from '@/lib/crm/validate';
+import { isValidRouteId, parseTaskPatch } from '@/lib/crm/validate';
 
 type AgentContext =
   | { ok: true; agentId: string; tenantId: string }
@@ -53,6 +53,9 @@ export async function GET(
   if (!agentCtx.ok) return agentCtx.response;
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid task ID' }, { status: 400 });
+  }
 
   try {
     const task = await prisma.task.findFirst({
@@ -88,6 +91,9 @@ export async function PATCH(
   if (!agentCtx.ok) return agentCtx.response;
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid task ID' }, { status: 400 });
+  }
 
   try {
     const existing = await prisma.task.findFirst({
@@ -164,6 +170,9 @@ export async function DELETE(
   if (!agentCtx.ok) return agentCtx.response;
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid task ID' }, { status: 400 });
+  }
 
   try {
     const existing = await prisma.task.findFirst({

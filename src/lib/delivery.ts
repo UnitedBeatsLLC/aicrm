@@ -42,16 +42,24 @@ export async function sendMessage(
 
 /**
  * Resolve a contact's destination (phone for SMS, email for email).
+ * When `tenantId` is supplied, enforces tenant ownership so background
+ * automation cannot read another tenant's contact details.
  */
 export async function resolveDestination(
   contactId: string,
-  channel: 'sms' | 'email'
+  channel: 'sms' | 'email',
+  tenantId?: string
 ): Promise<string | null> {
   const { default: prisma } = await import('@/lib/db/prisma');
-  const contact = await prisma.contact.findUnique({
-    where: { id: contactId },
-    select: { phone: true, email: true },
-  });
+  const contact = tenantId
+    ? await prisma.contact.findFirst({
+        where: { id: contactId, tenantId },
+        select: { phone: true, email: true },
+      })
+    : await prisma.contact.findUnique({
+        where: { id: contactId },
+        select: { phone: true, email: true },
+      });
   if (!contact) return null;
   return channel === 'sms' ? contact.phone : contact.email;
 }

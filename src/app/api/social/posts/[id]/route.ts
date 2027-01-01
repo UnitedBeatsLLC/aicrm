@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/db/prisma";
 import { tenantForRequest, tenantErrorStatus } from "@/lib/auth/tenant";
 import { requirePermission } from "@/lib/auth/session-guard";
-import { parseSocialPostPatch } from "@/lib/crm/validate";
+import { isValidRouteId, parseSocialPostPatch } from "@/lib/crm/validate";
 
 const SAFE_SOCIAL_ACCOUNT_SELECT = {
   id: true,
@@ -17,7 +17,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const guard = await requirePermission("campaigns", "create");
+    const guard = await requirePermission("campaigns", "update");
     if (guard instanceof NextResponse) return guard;
 
     const auth = await tenantForRequest(undefined);
@@ -30,6 +30,9 @@ export async function PATCH(
     const tenantId = auth.tenantId;
 
     const { id } = await params;
+    if (!isValidRouteId(id)) {
+      return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
+    }
 
     let rawBody: unknown;
     try {
@@ -87,5 +90,43 @@ export async function PATCH(
   } catch (error) {
     console.error("Failed to update social post:", error);
     return NextResponse.json({ error: "Failed to update post" }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  _req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const guard = await requirePermission("campaigns", "delete");
+    if (guard instanceof NextResponse) return guard;
+
+    const auth = await tenantForRequest(undefined);
+    if (auth.error) {
+      return NextResponse.json(
+        { error: auth.error === "forbidden" ? "tenant mismatch" : "Unauthorized" },
+        { status: tenantErrorStatus(auth.error) }
+      );
+    }
+    const tenantId = auth.tenantId;
+
+    const { id } = await params;
+    if (!isValidRouteId(id)) {
+      return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
+    }
+
+    const existing = await prisma.socialPost.findFirst({
+      where: { id, socialAccount: { tenantId } },
+      select: { id: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+    }
+
+    await prisma.socialPost.delete({ where: { id: existing.id } });
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Failed to delete social post:", error);
+    return NextResponse.json({ error: "Failed to delete post" }, { status: 500 });
   }
 }

@@ -3,6 +3,18 @@
 // per-post scheduling, and a schedule calendar grouped by date.
 
 import { useState, useEffect, useCallback } from "react";
+import useSWR from "swr";
+import { can } from "@/lib/auth/permissions";
+
+type SessionUser = {
+  role?: string;
+};
+
+const sessionFetcher = async (url: string): Promise<SessionUser> => {
+  const res = await fetch(url);
+  if (!res.ok) return {};
+  return (await res.json().catch(() => ({}))) as SessionUser;
+};
 
 type SocialAccount = {
   id: string;
@@ -51,11 +63,25 @@ async function readError(res: Response, fallback: string): Promise<string> {
 }
 
 export default function SocialStudio({ tenantId }: { tenantId: string }) {
+  const { data: user } = useSWR<SessionUser>("/api/auth/me", sessionFetcher, {
+    shouldRetryOnError: false,
+    revalidateOnFocus: false,
+  });
+  const role = user?.role;
+  const canCreate = !role || can(role, "campaigns", "create");
+  const canUpdate = !role || can(role, "campaigns", "update");
+  const canDelete = !role || can(role, "campaigns", "delete");
+  const isReadOnly = Boolean(role && !canCreate && !canUpdate && !canDelete);
+
   const [accounts, setAccounts] = useState<SocialAccount[]>([]);
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [topic, setTopic] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [connectingPlatform, setConnectingPlatform] = useState<string | null>(null);
+  const [confirmDisconnectId, setConfirmDisconnectId] = useState<string | null>(null);
+  const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
+  const [confirmDeletePostId, setConfirmDeletePostId] = useState<string | null>(null);
+  const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -220,6 +246,54 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
     updatePost(post.id, { scheduledAt: null });
   };
 
+  const handleDisconnectAccount = async (accountId: string) => {
+    setActionError(null);
+    setDisconnectingId(accountId);
+    try {
+      const res = await fetch("/api/social", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId }),
+      });
+      if (!res.ok) {
+        setActionError(await readError(res, "Failed to disconnect social account."));
+        return;
+      }
+      setConfirmDisconnectId(null);
+      setComposerPlatforms((prev) => {
+        const removed = accounts.find((a) => a.id === accountId)?.platform;
+        return removed ? prev.filter((p) => p !== removed) : prev;
+      });
+      fetchData();
+    } catch (error) {
+      console.error(error);
+      setActionError("Network error while disconnecting social account.");
+    } finally {
+      setDisconnectingId(null);
+    }
+  };
+
+  const handleDeletePost = async (postId: string) => {
+    setActionError(null);
+    setDeletingPostId(postId);
+    try {
+      const res = await fetch(`/api/social/posts/${encodeURIComponent(postId)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        setActionError(await readError(res, "Failed to delete post."));
+        return;
+      }
+      setConfirmDeletePostId(null);
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+    } catch (error) {
+      console.error(error);
+      setActionError("Network error while deleting post.");
+    } finally {
+      setDeletingPostId(null);
+    }
+  };
+
   // Calendar: scheduled + published posts grouped by their date.
   const calendarPosts = posts
     .filter((p) => p.scheduledAt || p.publishedAt)
@@ -261,22 +335,84 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
         </div>
       )}
 
+      {isReadOnly && (
+        <div role="status" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
+          You have read-only access to Social Planner. Contact a brokerage admin to connect channels or schedule posts.
+        </div>
+      )}
+
       <div className="mb-8">
         <h3 className="text-sm font-medium text-gray-700 mb-3">Connected Accounts</h3>
         <div className="flex flex-wrap gap-2">
           {PLATFORMS.map(platform => {
-            const isConnected = accounts.some(a => a.platform === platform);
+            const connectedAccount = accounts.find(a => a.platform === platform);
+            const isConnected = Boolean(connectedAccount);
             const isConnecting = connectingPlatform === platform;
+            const isConfirmingDisconnect = Boolean(connectedAccount && confirmDisconnectId === connectedAccount.id);
+            const isDisconnecting = Boolean(connectedAccount && disconnectingId === connectedAccount.id);
+
+            if (isConnected && connectedAccount) {
+              return (
+                <div
+                  key={platform}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded border bg-blue-50 border-blue-200 text-blue-700"
+                >
+                  <span>{platform} ✓</span>
+                  {canDelete && (
+                    isConfirmingDisconnect ? (
+                      <span className="inline-flex items-center gap-1 ml-1">
+                        <button
+                          type="button"
+                          disabled={isDisconnecting}
+                          onClick={() => handleDisconnectAccount(connectedAccount.id)}
+                          className="px-1.5 py-0.5 text-[11px] bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50"
+                        >
+                          {isDisconnecting ? "Removing…" : "Confirm"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isDisconnecting}
+                          onClick={() => setConfirmDisconnectId(null)}
+                          className="px-1.5 py-0.5 text-[11px] border border-gray-300 bg-white text-gray-700 rounded hover:bg-gray-100"
+                        >
+                          Cancel
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionError(null);
+                          setConfirmDisconnectId(connectedAccount.id);
+                        }}
+                        title={`Disconnect ${platform}`}
+                        aria-label={`Disconnect ${platform}`}
+                        className="text-[11px] font-normal text-red-600 hover:underline"
+                      >
+                        Disconnect
+                      </button>
+                    )
+                  )}
+                </div>
+              );
+            }
+
             return (
               <button
                 key={platform}
                 type="button"
-                disabled={isConnected || isConnecting}
-                onClick={() => !isConnected && connectAccount(platform)}
-                title={isConnected ? `${platform} is connected` : isConnecting ? `Connecting ${platform}…` : `Connect ${platform}`}
-                className={`px-4 py-2 text-xs font-semibold rounded border ${isConnected ? 'bg-blue-50 border-blue-200 text-blue-700 cursor-default' : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-50'}`}
+                disabled={!canCreate || isConnecting}
+                onClick={() => canCreate && connectAccount(platform)}
+                title={
+                  !canCreate
+                    ? "Requires campaigns.create permission"
+                    : isConnecting
+                    ? `Connecting ${platform}…`
+                    : `Connect ${platform}`
+                }
+                className="px-4 py-2 text-xs font-semibold rounded border bg-white border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-50"
               >
-                {platform} {isConnected ? "✓" : isConnecting ? "…" : ""}
+                {platform} {isConnecting ? "…" : ""}
               </button>
             );
           })}
@@ -291,7 +427,7 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
           onChange={(e) => setComposer(e.target.value)}
           placeholder="Write your post…"
           rows={3}
-          disabled={accounts.length === 0}
+          disabled={!canCreate || accounts.length === 0}
           className="w-full px-4 py-2 border rounded-lg text-sm mb-2"
         />
         <div className="flex flex-wrap items-center gap-3">
@@ -300,6 +436,7 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
               <label key={platform} className="flex items-center gap-1 text-xs text-gray-700">
                 <input
                   type="checkbox"
+                  disabled={!canCreate}
                   checked={composerPlatforms.includes(platform)}
                   onChange={() => toggleComposerPlatform(platform)}
                 />
@@ -310,15 +447,18 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
           <input
             type="datetime-local"
             value={composerWhen}
+            disabled={!canCreate}
             onChange={(e) => setComposerWhen(e.target.value)}
             className="px-3 py-1.5 border rounded-lg text-xs"
             title="Optional schedule time"
           />
           <button
             type="submit"
-            disabled={isPosting || !composer.trim() || composerPlatforms.length === 0}
+            disabled={!canCreate || isPosting || !composer.trim() || composerPlatforms.length === 0}
             title={
-              accounts.length === 0
+              !canCreate
+                ? "Requires campaigns.create permission"
+                : accounts.length === 0
                 ? "Connect at least one social account first"
                 : composerPlatforms.length === 0
                 ? "Select at least one platform checkbox"
@@ -346,13 +486,15 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
             onChange={(e) => setTopic(e.target.value)}
             placeholder='Topic (e.g., "Detroit interest rate updates")'
             className="flex-1 px-4 py-2 border rounded-lg text-sm"
-            disabled={isLoading || accounts.length === 0}
+            disabled={!canCreate || isLoading || accounts.length === 0}
           />
           <button
             type="submit"
-            disabled={isLoading || !topic.trim() || accounts.length === 0}
+            disabled={!canCreate || isLoading || !topic.trim() || accounts.length === 0}
             title={
-              accounts.length === 0
+              !canCreate
+                ? "Requires campaigns.create permission"
+                : accounts.length === 0
                 ? "Connect at least one social account first"
                 : !topic.trim()
                 ? "Enter a topic to generate content"
@@ -419,47 +561,85 @@ export default function SocialStudio({ tenantId }: { tenantId: string }) {
                       <span className="text-xs text-gray-500">for {fmtDate(post.scheduledAt)}</span>
                     )}
                   </div>
+                  {canDelete && (
+                    confirmDeletePostId === post.id ? (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={deletingPostId === post.id}
+                          onClick={() => handleDeletePost(post.id)}
+                          className="px-2 py-1 text-xs font-medium bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50"
+                        >
+                          {deletingPostId === post.id ? "Deleting…" : "Confirm"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingPostId === post.id}
+                          onClick={() => setConfirmDeletePostId(null)}
+                          className="px-2 py-1 text-xs border border-gray-300 rounded hover:bg-gray-100"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionError(null);
+                          setConfirmDeletePostId(post.id);
+                        }}
+                        title="Delete this post"
+                        aria-label={`Delete ${post.socialAccount?.platform ?? "social"} post`}
+                        className="px-2 py-1 text-xs text-red-600 border border-red-200 rounded hover:bg-red-50"
+                      >
+                        Delete
+                      </button>
+                    )
+                  )}
                 </div>
                 <p className="text-gray-800 whitespace-pre-wrap">{post.content}</p>
-                <div className="flex flex-wrap items-center gap-2 mt-3">
-                  <input
-                    type="datetime-local"
-                    value={scheduleDrafts[post.id] ?? ""}
-                    onChange={(e) =>
-                      setScheduleDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
-                    }
-                    className="px-2 py-1 border rounded text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleSchedule(post)}
-                    disabled={!scheduleDrafts[post.id]}
-                    title={scheduleDrafts[post.id] ? "Schedule this post" : "Pick a date and time first"}
-                    className="px-3 py-1 bg-blue-600 text-white rounded text-xs font-medium hover:bg-blue-700 disabled:opacity-50"
-                  >
-                    Schedule
-                  </button>
-                  {post.scheduledAt && (
+                {canUpdate && (
+                  <div className="flex flex-wrap items-center gap-2 mt-3">
+                    <input
+                      type="datetime-local"
+                      value={scheduleDrafts[post.id] ?? ""}
+                      onChange={(e) =>
+                        setScheduleDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
+                      }
+                      aria-label={`Schedule time for ${post.socialAccount?.platform ?? "social"} post`}
+                      className="px-2 py-1 border rounded text-xs"
+                    />
                     <button
                       type="button"
-                      onClick={() => handleUnschedule(post)}
-                      title="Remove scheduled time from this post"
-                      className="px-3 py-1 border border-gray-300 text-gray-600 rounded text-xs hover:bg-gray-100"
+                      onClick={() => handleSchedule(post)}
+                      disabled={!scheduleDrafts[post.id]}
+                      title={scheduleDrafts[post.id] ? "Schedule this post" : "Pick a date and time first"}
+                      className="px-3 py-1 bg-blue-600 text-white rounded text-xs font-medium hover:bg-blue-700 disabled:opacity-50"
                     >
-                      Unschedule
+                      Schedule
                     </button>
-                  )}
-                  {post.status === "DRAFT" && (
-                    <button
-                      type="button"
-                      onClick={() => updatePost(post.id, { status: "PUBLISHED" })}
-                      title="Mark this draft post as published"
-                      className="px-3 py-1 border border-green-300 text-green-700 rounded text-xs hover:bg-green-50"
-                    >
-                      Mark Published
-                    </button>
-                  )}
-                </div>
+                    {post.scheduledAt && (
+                      <button
+                        type="button"
+                        onClick={() => handleUnschedule(post)}
+                        title="Remove scheduled time from this post"
+                        className="px-3 py-1 border border-gray-300 text-gray-600 rounded text-xs hover:bg-gray-100"
+                      >
+                        Unschedule
+                      </button>
+                    )}
+                    {post.status === "DRAFT" && (
+                      <button
+                        type="button"
+                        onClick={() => updatePost(post.id, { status: "PUBLISHED" })}
+                        title="Mark this draft post as published"
+                        className="px-3 py-1 border border-green-300 text-green-700 rounded text-xs hover:bg-green-50"
+                      >
+                        Mark Published
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ))
           )}

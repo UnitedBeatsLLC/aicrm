@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { requirePermission } from '@/lib/auth/session-guard';
-import { parseCampaignPatch } from '@/lib/crm/validate';
+import { isValidRouteId, parseCampaignPatch } from '@/lib/crm/validate';
 
 // Tenant resolution lives in src/lib/auth/tenant.ts now. This file used to carry its
 // own `tenantFor()` copy of that logic which returned '' on failure — which would
@@ -17,16 +17,18 @@ export async function GET(
   if (auth instanceof NextResponse) return auth;
 
   const { id } = await params;
-
-  // Resolve the session tenant once per handler and fail closed. Prisma will not
-  // accept a nullable value in a where-clause, and defaulting it would silently
-  // widen the query to rows with an empty tenant.
-  const tenantId = await sessionTenantId();
-  if (!tenantId) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid campaign id' }, { status: 400 });
   }
 
   try {
+    // Resolve the session tenant once per handler and fail closed. Prisma will not
+    // accept a nullable value in a where-clause, and defaulting it would silently
+    // widen the query to rows with an empty tenant.
+    const tenantId = await sessionTenantId();
+    if (!tenantId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
     const campaign = await prisma.campaign.findFirst({
       where: { id, tenantId },
       include: { steps: { orderBy: { orderIndex: 'asc' } } },
@@ -54,16 +56,18 @@ export async function PATCH(
   if (auth instanceof NextResponse) return auth;
 
   const { id } = await params;
-
-  // Resolve the session tenant once per handler and fail closed. Prisma will not
-  // accept a nullable value in a where-clause, and defaulting it would silently
-  // widen the query to rows with an empty tenant.
-  const tenantId = await sessionTenantId();
-  if (!tenantId) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid campaign id' }, { status: 400 });
   }
 
   try {
+    // Resolve the session tenant once per handler and fail closed. Prisma will not
+    // accept a nullable value in a where-clause, and defaulting it would silently
+    // widen the query to rows with an empty tenant.
+    const tenantId = await sessionTenantId();
+    if (!tenantId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
     const existing = await prisma.campaign.findFirst({
       where: { id, tenantId },
     });
@@ -108,16 +112,18 @@ export async function DELETE(
   if (auth instanceof NextResponse) return auth;
 
   const { id } = await params;
-
-  // Resolve the session tenant once per handler and fail closed. Prisma will not
-  // accept a nullable value in a where-clause, and defaulting it would silently
-  // widen the query to rows with an empty tenant.
-  const tenantId = await sessionTenantId();
-  if (!tenantId) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid campaign id' }, { status: 400 });
   }
 
   try {
+    // Resolve the session tenant once per handler and fail closed. Prisma will not
+    // accept a nullable value in a where-clause, and defaulting it would silently
+    // widen the query to rows with an empty tenant.
+    const tenantId = await sessionTenantId();
+    if (!tenantId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
     const existing = await prisma.campaign.findFirst({
       where: { id, tenantId },
     });

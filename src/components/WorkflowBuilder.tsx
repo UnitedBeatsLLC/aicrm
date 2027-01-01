@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import useSWR from 'swr';
 import { Zap, Plus, Trash2, Play, Pause, ChevronDown, ChevronUp, Activity, RefreshCw } from 'lucide-react';
+import { can } from '@/lib/auth/permissions';
 import { describeWorkflowDiagnosis } from '@/lib/workflows/parse-prompt';
 
 interface TriggerEvent {
@@ -56,7 +57,23 @@ const ACTION_TYPE_LABELS: Record<string, string> = {
   negotiation_advisor: 'AI — negotiation advisor',
 };
 
+const sessionFetcher = async (url: string): Promise<{ role?: string }> => {
+  const res = await fetch(url);
+  if (!res.ok) return {};
+  return (await res.json().catch(() => ({}))) as { role?: string };
+};
+
 export default function WorkflowBuilder() {
+  const { data: user } = useSWR<{ role?: string }>('/api/auth/me', sessionFetcher, {
+    shouldRetryOnError: false,
+    revalidateOnFocus: false,
+  });
+  const role = user?.role;
+  const canCreate = !role || can(role, 'workflows', 'create');
+  const canUpdate = !role || can(role, 'workflows', 'update');
+  const canDelete = !role || can(role, 'workflows', 'delete');
+  const isReadOnly = Boolean(role && !canCreate && !canUpdate && !canDelete);
+
   const { data, error, isLoading, mutate } = useSWR<{
     workflows: Workflow[];
     triggerEvents: TriggerEvent[];
@@ -187,17 +204,25 @@ export default function WorkflowBuilder() {
           <Zap className="w-5 h-5 text-purple-500" />
           <h3 className="font-semibold text-gray-900">Automation Workflows</h3>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setActionError(null);
-            setShowForm(true);
-          }}
-          className="flex items-center gap-1 px-3 py-2 bg-purple-600 text-white rounded-lg text-sm hover:bg-purple-700"
-        >
-          <Plus className="w-4 h-4" /> New Workflow
-        </button>
+        {canCreate && (
+          <button
+            type="button"
+            onClick={() => {
+              setActionError(null);
+              setShowForm(true);
+            }}
+            className="flex items-center gap-1 px-3 py-2 bg-purple-600 text-white rounded-lg text-sm hover:bg-purple-700"
+          >
+            <Plus className="w-4 h-4" /> New Workflow
+          </button>
+        )}
       </div>
+
+      {isReadOnly && (
+        <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
+          You have read-only access to workflows. Contact a brokerage admin to create, toggle, or delete automations.
+        </div>
+      )}
 
       {actionError && (
         <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -474,56 +499,60 @@ export default function WorkflowBuilder() {
                       <ChevronDown className="w-4 h-4" />
                     )}
                   </button>
-                  <button
-                    type="button"
-                    disabled={busyId === workflow.id}
-                    onClick={() => handleToggle(workflow)}
-                    className={`p-1 disabled:opacity-50 ${
-                      workflow.status === 'active'
-                        ? 'text-green-600'
-                        : 'text-gray-400 hover:text-gray-600'
-                    }`}
-                    title={workflow.status === 'active' ? 'Pause' : 'Activate'}
-                    aria-label={`${workflow.status === 'active' ? 'Pause' : 'Activate'} ${workflow.name}`}
-                  >
-                    {workflow.status === 'active' ? (
-                      <Pause className="w-4 h-4" />
-                    ) : (
-                      <Play className="w-4 h-4" />
-                    )}
-                  </button>
-                  {confirmDeleteId === workflow.id ? (
-                    <div className="inline-flex items-center gap-1 ml-1">
-                      <button
-                        type="button"
-                        disabled={busyId === workflow.id}
-                        onClick={() => handleDelete(workflow.id)}
-                        className="px-2 py-1 text-xs font-medium bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50"
-                      >
-                        {busyId === workflow.id ? 'Deleting...' : 'Confirm'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === workflow.id}
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="px-2 py-1 text-xs border border-gray-300 rounded hover:bg-gray-50"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
+                  {canUpdate && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setActionError(null);
-                        setConfirmDeleteId(workflow.id);
-                      }}
-                      title={`Delete ${workflow.name}`}
-                      aria-label={`Delete ${workflow.name}`}
-                      className="p-1 text-gray-400 hover:text-red-500"
+                      disabled={busyId === workflow.id}
+                      onClick={() => handleToggle(workflow)}
+                      className={`p-1 disabled:opacity-50 ${
+                        workflow.status === 'active'
+                          ? 'text-green-600'
+                          : 'text-gray-400 hover:text-gray-600'
+                      }`}
+                      title={workflow.status === 'active' ? 'Pause' : 'Activate'}
+                      aria-label={`${workflow.status === 'active' ? 'Pause' : 'Activate'} ${workflow.name}`}
                     >
-                      <Trash2 className="w-4 h-4" />
+                      {workflow.status === 'active' ? (
+                        <Pause className="w-4 h-4" />
+                      ) : (
+                        <Play className="w-4 h-4" />
+                      )}
                     </button>
+                  )}
+                  {canDelete && (
+                    confirmDeleteId === workflow.id ? (
+                      <div className="inline-flex items-center gap-1 ml-1">
+                        <button
+                          type="button"
+                          disabled={busyId === workflow.id}
+                          onClick={() => handleDelete(workflow.id)}
+                          className="px-2 py-1 text-xs font-medium bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50"
+                        >
+                          {busyId === workflow.id ? 'Deleting...' : 'Confirm'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === workflow.id}
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-1 text-xs border border-gray-300 rounded hover:bg-gray-50"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionError(null);
+                          setConfirmDeleteId(workflow.id);
+                        }}
+                        title={`Delete ${workflow.name}`}
+                        aria-label={`Delete ${workflow.name}`}
+                        className="p-1 text-gray-400 hover:text-red-500"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )
                   )}
                 </div>
               </div>

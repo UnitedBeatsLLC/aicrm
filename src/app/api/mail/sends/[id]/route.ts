@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
-import { parseMailSendPatch } from '@/lib/crm/validate';
+import { isValidRouteId, parseMailSendPatch } from '@/lib/crm/validate';
 
 export async function PATCH(
   request: NextRequest,
@@ -16,6 +16,9 @@ export async function PATCH(
   }
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid send id' }, { status: 400 });
+  }
 
   let body: unknown;
   try {

@@ -3,7 +3,7 @@ import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { triggerWorkflows } from '@/lib/hypernexus/workflows';
-import { parseLeadPatch } from '@/lib/crm/validate';
+import { isValidRouteId, parseLeadPatch } from '@/lib/crm/validate';
 
 export async function PATCH(
   request: NextRequest,
@@ -13,14 +13,16 @@ export async function PATCH(
   if (auth instanceof NextResponse) return auth;
   const { session } = auth;
 
-  const tenantId = await sessionTenantId();
-  if (!tenantId) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid lead id' }, { status: 400 });
   }
 
-  const { id } = await params;
-
   try {
+    const tenantId = await sessionTenantId();
+    if (!tenantId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
     let body: unknown;
     try {
       body = await request.json();

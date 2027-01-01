@@ -31,6 +31,10 @@ export function isValidHexColor(raw: unknown): raw is string {
   return typeof raw === 'string' && HEX_COLOR_RE.test(raw.trim());
 }
 
+export function isValidRouteId(id: unknown): id is string {
+  return typeof id === 'string' && id.trim().length > 0 && id.length <= 128;
+}
+
 export function parseLeadStatusStrict(raw: unknown): ValidationResult<LeadStatus> {
   if (typeof raw !== 'string') {
     return { ok: false, error: 'Lead status must be a string' };

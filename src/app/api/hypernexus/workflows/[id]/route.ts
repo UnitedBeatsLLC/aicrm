@@ -4,6 +4,7 @@ import prisma from '@/lib/db/prisma';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { requirePermission } from '@/lib/auth/session-guard';
 import {
+  isValidRouteId,
   parseWorkflowPatch,
   type ParsedWorkflowAction,
 } from '@/lib/crm/validate';
@@ -77,6 +78,9 @@ export async function PATCH(
   const session = auth.session;
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid workflow id' }, { status: 400 });
+  }
 
   try {
     const tenantId = await sessionTenantId();
@@ -178,6 +182,9 @@ export async function DELETE(
   if (auth instanceof NextResponse) return auth;
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid workflow id' }, { status: 400 });
+  }
 
   try {
     // Tenant comes from the shared resolver (session -> brokerage -> tenant) and

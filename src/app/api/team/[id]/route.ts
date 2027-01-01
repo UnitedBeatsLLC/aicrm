@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
-import { parseTeamAgentPatch } from '@/lib/crm/validate';
+import { isValidRouteId, parseTeamAgentPatch } from '@/lib/crm/validate';
 
 async function countOtherBrokerageAdmins(brokerageId: string, excludeUserId: string): Promise<number> {
   return prisma.user.count({
@@ -27,6 +27,9 @@ export async function PATCH(
   const { session } = auth;
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid agent ID' }, { status: 400 });
+  }
 
   try {
     let body: unknown;
@@ -126,6 +129,9 @@ export async function DELETE(
   const { session } = auth;
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid agent ID' }, { status: 400 });
+  }
 
   try {
     const existing = await prisma.agent.findFirst({

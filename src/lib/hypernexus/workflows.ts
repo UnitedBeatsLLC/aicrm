@@ -113,13 +113,29 @@ function evaluateCondition(
 
 async function executeAction(
   action: WorkflowAction,
-  payload: WorkflowEventPayload
+  payload: WorkflowEventPayload,
+  tenantId: string
 ): Promise<string> {
+  const verifyContactInTenant = async (contactId: string): Promise<boolean> => {
+    const contact = await prisma.contact.findFirst({
+      where: { id: contactId, tenantId },
+      select: { id: true },
+    });
+    return Boolean(contact);
+  };
+
   switch (action.type) {
     case 'update_lead_stage': {
       const leadId = payload.leadId;
       if (!leadId || !action.status) {
         return 'skipped: missing leadId or status';
+      }
+      const existingLead = await prisma.lead.findFirst({
+        where: { id: leadId, contact: { tenantId } },
+        select: { id: true },
+      });
+      if (!existingLead) {
+        return 'skipped: lead not found in tenant';
       }
       await prisma.lead.update({
         where: { id: leadId },
@@ -136,8 +152,11 @@ async function executeAction(
       if (!payload.contactId || !action.body) {
         return 'skipped: missing contactId or body';
       }
+      if (!(await verifyContactInTenant(payload.contactId))) {
+        return 'skipped: contact not found in tenant';
+      }
       const channel = (action.channel || 'email') as 'sms' | 'email';
-      const destination = await resolveDestination(payload.contactId, channel);
+      const destination = await resolveDestination(payload.contactId, channel, tenantId);
       await prisma.communication.create({
         data: {
           contactId: payload.contactId,
@@ -155,6 +174,9 @@ async function executeAction(
 
     case 'create_task': {
       if (!action.title) return 'skipped: missing title';
+      if (payload.contactId && !(await verifyContactInTenant(payload.contactId))) {
+        return 'skipped: contact not found in tenant';
+      }
       const agent = await prisma.agent.findFirst({
         where: { brokerageId: payload.brokerageId },
         select: { id: true },
@@ -174,6 +196,9 @@ async function executeAction(
     case 'add_activity': {
       if (!payload.contactId || !action.note) {
         return 'skipped: missing contactId or note';
+      }
+      if (!(await verifyContactInTenant(payload.contactId))) {
+        return 'skipped: contact not found in tenant';
       }
       await prisma.activity.create({
         data: {
@@ -203,12 +228,14 @@ async function executeAction(
       if (!draft) return 'ai_draft: no AI key available';
 
       const channel = (action.channel || 'email') as 'sms' | 'email';
-      const destination = payload.contactId
-        ? await resolveDestination(payload.contactId, channel)
+      const contactAllowed =
+        payload.contactId != null && (await verifyContactInTenant(payload.contactId));
+      const destination = contactAllowed
+        ? await resolveDestination(payload.contactId!, channel, tenantId)
         : null;
 
       // Store the draft as a communication and deliver if possible
-      if (payload.contactId) {
+      if (contactAllowed && payload.contactId) {
         await prisma.communication.create({
           data: {
             contactId: payload.contactId,
@@ -231,7 +258,7 @@ async function executeAction(
       const analysis = await callLLM(prompt);
       if (!analysis) return 'ai_analyze: no AI key available';
 
-      if (payload.contactId) {
+      if (payload.contactId && (await verifyContactInTenant(payload.contactId))) {
         await prisma.activity.create({
           data: {
             contactId: payload.contactId,
@@ -250,7 +277,7 @@ async function executeAction(
       const advice = await callLLM(prompt);
       if (!advice) return 'negotiation_advisor: no AI key available';
 
-      if (payload.contactId) {
+      if (payload.contactId && (await verifyContactInTenant(payload.contactId))) {
         await prisma.activity.create({
           data: {
             contactId: payload.contactId,
@@ -337,7 +364,7 @@ export async function triggerWorkflows(
       let detail: string | undefined;
       let error: string | undefined;
       try {
-        detail = await executeAction(action, payload);
+        detail = await executeAction(action, payload, b.tenantId);
         actionResults.push(detail);
       } catch (err) {
         status = 'failed';

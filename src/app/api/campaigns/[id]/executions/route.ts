@@ -7,6 +7,7 @@ import {
   type ExecutionSummary,
 } from '@/lib/campaigns/execution-diagnosis';
 import { hasLiveDelivery } from '@/lib/delivery/credentials';
+import { isValidRouteId } from '@/lib/crm/validate';
 
 /**
  * GET /api/campaigns/[id]/executions — campaign execution log + "why did nothing
@@ -24,18 +25,24 @@ export async function GET(
   if (auth instanceof NextResponse) return auth;
 
   const { id } = await params;
-  const tenantId = await sessionTenantId();
-  if (!tenantId) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid campaign id' }, { status: 400 });
   }
 
-  const { searchParams } = new URL(request.url);
-  const limit = Math.min(Math.max(parseInt(searchParams.get('limit') ?? '50', 10) || 50, 1), 200);
-  const offset = Math.max(parseInt(searchParams.get('offset') ?? '0', 10) || 0, 0);
-  const statusFilter = searchParams.get('status');
-  const leadIdFilter = searchParams.get('leadId');
-
   try {
+    const tenantId = await sessionTenantId();
+    if (!tenantId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const limit = Math.min(Math.max(parseInt(searchParams.get('limit') ?? '50', 10) || 50, 1), 200);
+    const offset = Math.max(parseInt(searchParams.get('offset') ?? '0', 10) || 0, 0);
+    const statusFilter = searchParams.get('status');
+    const leadIdFilter = searchParams.get('leadId');
+    if (leadIdFilter !== null && !isValidRouteId(leadIdFilter)) {
+      return NextResponse.json({ error: 'Invalid leadId filter' }, { status: 400 });
+    }
     const campaign = await prisma.campaign.findFirst({
       where: { id, tenantId },
       include: {

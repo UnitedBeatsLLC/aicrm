@@ -43,10 +43,15 @@ const PUBLIC_PATHS = [
   '/api/social/callback',
 ];
 
-// Strict pattern allowlist for public click-tracking redirects hit by end users
-// clicking links in emails/SMS. Intentionally exact — NEVER allow `/api/links/`
-// by prefix, because `/api/links` and `/api/links/[id]` require authentication.
-const PUBLIC_PATH_PATTERNS = [/^\/api\/links\/[^/]+\/redirect$/];
+// Strict pattern allowlist for public click-tracking redirects and published
+// funnel landing pages / lead capture. Intentionally exact — NEVER allow
+// `/api/links/` or `/api/funnels/` by prefix, because management routes
+// require authentication.
+const PUBLIC_PATH_PATTERNS = [
+  /^\/api\/links\/[^/]+\/redirect$/,
+  /^\/p\/[^/]+\/[^/]+$/,
+  /^\/api\/public\/funnels\/[^/]+\/pages\/[^/]+\/lead$/,
+];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

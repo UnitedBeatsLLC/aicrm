@@ -3,6 +3,7 @@ import type {
   TriggerEvent,
   WorkflowAction,
 } from '@/lib/hypernexus/workflows';
+export { isValidRouteId } from '@/lib/crm/validate';
 
 export interface ParsedWorkflowDraft {
   name: string;
@@ -17,10 +18,6 @@ export interface WorkflowDiagnosisCopy {
   severity: 'blocker' | 'warning' | 'info' | 'ok';
   message: string;
   remedy: string;
-}
-
-export function isValidRouteId(id: unknown): id is string {
-  return typeof id === 'string' && id.trim().length > 0 && id.length <= 128;
 }
 
 function matchTrigger(text: string): TriggerEvent | null {

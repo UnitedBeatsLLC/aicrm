@@ -4,6 +4,7 @@ import {
   DEFAULT_PIPELINE_STAGES,
   escapeCsvCell,
   isValidHexColor,
+  isValidRouteId,
   parseBrandingSettingsStrict,
   parseCampaignPatch,
   parseCsvLine,
@@ -446,5 +447,14 @@ describe('Cycle 9 secondary API validators and OAuth state signing', () => {
     expect(verifyOAuthState(state, 'facebook', { nowMs: now + 120_000, secret }).ok).toBe(false);
     expect(verifyOAuthState('agent-123:1700000000000', 'facebook', { nowMs: now + 1_000, secret }).ok).toBe(false);
     expect(verifyOAuthState(`${state}tampered`, 'facebook', { nowMs: now + 1_000, secret }).ok).toBe(false);
+  });
+
+  it('validates route IDs safely', () => {
+    expect(isValidRouteId('abc-123_uuid')).toBe(true);
+    expect(isValidRouteId('   ')).toBe(false);
+    expect(isValidRouteId('')).toBe(false);
+    expect(isValidRouteId('x'.repeat(129))).toBe(false);
+    expect(isValidRouteId(null)).toBe(false);
+    expect(isValidRouteId(42)).toBe(false);
   });
 });

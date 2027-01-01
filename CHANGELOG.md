@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.14.79 - 2027-01-01
+
+### Added (Funnel & Single-Property Site Builder + Public Lead Capture)
+- `src/lib/funnels/landing-page.ts` (+ `src/lib/funnels/landing-page.test.ts`, 8 unit tests): pure funnel/landing-page validation, slug/domain normalization, legacy `/home` + `home` slug compatibility, starter templates (`single-property`, `open-house`, `lead-capture`, `custom`), public lead capture parser, and honest real-row lead aggregation (`aggregateFunnelStats`).
+- Authenticated funnel CRUD & page management APIs: `GET/POST /api/funnels` (with real `stats` and `summary` counts from `Contact.source = funnel:<funnelId>:<slug>`), `PATCH/DELETE /api/funnels/[id]`, `POST /api/funnels/[id]/pages`, and `PATCH/DELETE /api/funnels/[id]/pages/[pageId]`, all tenant-scoped and permission-gated (`workflows.{read,create,update,delete}`).
+- Public branded landing pages & rate-limited lead capture: `src/app/p/[funnelId]/[slug]/page.tsx`, `src/components/LandingPageCaptureForm.tsx`, and `POST /api/public/funnels/[id]/pages/[slug]/lead` (honeypot spam trap, IP rate limit 15/min, tenant-scoped contact deduplication + Lead/Activity creation, `Cache-Control: no-store`). Exposed strictly via exact path regexes in `src/middleware.ts` (`/p/[funnelId]/[slug]` and `/api/public/funnels/[id]/pages/[slug]/lead`, never `/api/funnels/`).
+- Upgraded `src/components/FunnelBuilder.tsx` (`Growth -> Funnels`) with role gating, real DB counters, funnel domain/name edit & two-step delete, starter-template picker, full landing-page editor, publish toggle, and live public link preview/copy.
+- Added `funnels-landing-pages` help topic in `src/lib/help.ts` (automatically synced to `/api/help` and verified by `src/lib/help.test.ts`).
+
+### Fixed (Tenant Isolation, Social Planner, Workflow Builder, & Route ID Guards)
+- **Workflow & delivery cross-tenant isolation:** `resolveDestination(contactId, channel, tenantId?)` in `src/lib/delivery.ts` now scopes contact lookup to `tenantId` via `findFirst` when provided; `executeAction(action, payload, tenantId)` in `src/lib/hypernexus/workflows.ts` now strictly verifies `contactId` and `leadId` belong to `b.tenantId` (fail-closed) before mutating CRM/delivery records.
+- **Social Planner & Workflow Builder hardening:** Fixed `PATCH /api/social/posts/[id]` to require `campaigns.update` (was `campaigns.create`), added `isValidRouteId(id)` and tenant-scoped `DELETE /api/social/posts/[id]` (`campaigns.delete`); fixed `POST /api/social/posts` to return `400` (and skip LLM generation) when no connected social account matches selected platforms; hardened `DELETE /api/social` to accept `accountId` or `platform` and return `404` on zero matches; added inline two-step account disconnect and post deletion plus `can()` role gating in `src/components/SocialStudio.tsx`; added `can()` role gating in `src/components/WorkflowBuilder.tsx`.
+- **Dynamic `[id]` route guards & auth status alignment:** Exported shared `isValidRouteId()` from `src/lib/crm/validate.ts` (re-exported from `src/lib/workflows/parse-prompt.ts`) and adopted it across 21 dynamic `[id]`/`[milestoneId]` API routes; wrapped `sessionTenantId()` in `try/catch` in `contacts/[id]` and `setup-templates/[id]{,/apply}`; aligned `reports/saved/[id]` to return `401` (was `400`) when `session.agentId` is missing.
+
+### Verified
+- `tsc --noEmit` PASS (0 errors), `eslint src` PASS (0 errors, 0 warnings), `vitest run` PASS (34/34 files, 346/346 tests, including `funnels/landing-page.test.ts` 8/8, `crm/validate.test.ts` 23/23, `help.test.ts` 5/5, `parse-prompt.test.ts` 4/4), `git diff --check` clean, `RAW_DIALOGS=0`, `UNENCODED_FETCH_URLS=0`, `BOM_FILES=[]`, local health `http://127.0.0.1:3010/aicrm/api/health -> 200`.
+
 ## v0.14.78 - 2026-12-28
 
 ### Added (S8 - Onboarding / setup checklist)

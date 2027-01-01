@@ -190,6 +190,20 @@ export const HELP_TOPICS: HelpTopic[] = [
     targetTab: 'team',
     targetLabel: 'Open Team Management',
   },
+  {
+    id: 'funnels-landing-pages',
+    question: 'How do I build single-property websites and lead capture funnels?',
+    keywords: ['funnel', 'landing page', 'single property', 'property site', 'open house', 'lead capture', 'opt-in'],
+    answer:
+      'Open Growth → Funnels to create conversion funnels, single-property websites, open-house sign-in pages, and lead capture landing pages. Published pages get a live branded public link and feed inquiries directly into your CRM contacts and leads.',
+    steps: [
+      'Open Growth → Funnels and create a funnel or single-property site from a starter template.',
+      'Add or edit pages with property address, price, headline, description, and optional lead capture form.',
+      'Publish the page and copy its live public link; submitted inquiries automatically create contacts and leads inside your brokerage.',
+    ],
+    targetTab: 'funnels',
+    targetLabel: 'Open Funnels & Property Sites',
+  },
 ];
 
 export const VIDEO_GUIDES: VideoGuide[] = [
@@ -235,6 +249,7 @@ export const CHAT_SUGGESTIONS = [
   'How do I add a contact?',
   'What is HyperNexus?',
   'How do workflows work?',
+  'How do I build a single-property site or funnel?',
   'Why did nothing happen in my workflow execution log?',
   'How do I invite a teammate?',
   'Change my branding color',

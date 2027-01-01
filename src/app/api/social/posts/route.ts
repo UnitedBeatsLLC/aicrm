@@ -41,39 +41,50 @@ export async function POST(req: Request) {
     }
     const tenantId = auth.tenantId;
 
+    const connectedAccounts = await prisma.socialAccount.findMany({
+      where: { tenantId, platform: { in: platforms } },
+      select: { id: true, platform: true },
+    });
+    const accountByPlatform = new Map(connectedAccounts.map((a) => [a.platform, a.id]));
+    const matchedPlatforms = platforms.filter((p) => accountByPlatform.has(p));
+
+    if (matchedPlatforms.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            "No connected social accounts match the selected platforms. Connect an account in Accounts & Channels first.",
+        },
+        { status: 400 }
+      );
+    }
+
     // Direct compose path: caller supplied the content. Optional scheduledAt
     // files the post as SCHEDULED instead of DRAFT.
     let postContent: string;
     if (content) {
       postContent = content;
     } else {
-      // Call the Agentic Content Creator loop
+      // Call the Agentic Content Creator loop only after confirming at least one matching account
       postContent = await generateAgenticContent(topic!);
     }
 
     const posts = [];
-    for (const platform of platforms) {
-      // Find the account for this platform
-      const account = await prisma.socialAccount.findFirst({
-        where: { tenantId, platform },
-        select: { id: true },
-      });
+    for (const platform of matchedPlatforms) {
+      const accountId = accountByPlatform.get(platform)!;
 
-      if (account) {
-        // Create the post draft (or scheduled post)
-        const post = await prisma.socialPost.create({
-          data: {
-            socialAccountId: account.id,
-            content: postContent,
-            scheduledAt: scheduledWhen,
-            status: scheduledWhen ? "SCHEDULED" : "DRAFT",
-          },
-          include: {
-            socialAccount: { select: SAFE_SOCIAL_ACCOUNT_SELECT },
-          },
-        });
-        posts.push(post);
-      }
+      // Create the post draft (or scheduled post)
+      const post = await prisma.socialPost.create({
+        data: {
+          socialAccountId: accountId,
+          content: postContent,
+          scheduledAt: scheduledWhen,
+          status: scheduledWhen ? "SCHEDULED" : "DRAFT",
+        },
+        include: {
+          socialAccount: { select: SAFE_SOCIAL_ACCOUNT_SELECT },
+        },
+      });
+      posts.push(post);
     }
 
     return NextResponse.json({ success: true, posts });

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
-import { parseSavedReportPatch } from '@/lib/crm/validate';
+import { isValidRouteId, parseSavedReportPatch } from '@/lib/crm/validate';
 
 /**
  * R6 saved reports — update / delete a single saved report.
@@ -26,10 +26,13 @@ export async function PATCH(
 
   const agentId = auth.session.agentId;
   if (!agentId) {
-    return NextResponse.json({ error: 'No agent profile' }, { status: 400 });
+    return NextResponse.json({ error: 'No agent profile' }, { status: 401 });
   }
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid report ID' }, { status: 400 });
+  }
 
   let body: unknown;
   try {
@@ -83,10 +86,13 @@ export async function DELETE(
 
   const agentId = auth.session.agentId;
   if (!agentId) {
-    return NextResponse.json({ error: 'No agent profile' }, { status: 400 });
+    return NextResponse.json({ error: 'No agent profile' }, { status: 401 });
   }
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid report ID' }, { status: 400 });
+  }
   try {
     const existing = await loadOwnedReport(id, agentId);
     if (!existing) {

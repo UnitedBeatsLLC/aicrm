@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
-import { parseMilestonePatch } from '@/lib/crm/validate';
+import { isValidRouteId, parseMilestonePatch } from '@/lib/crm/validate';
 
 export async function PATCH(
   request: NextRequest,
@@ -11,6 +11,9 @@ export async function PATCH(
   if (auth instanceof NextResponse) return auth;
   const session = auth.session;
   const { id, milestoneId } = await params;
+  if (!isValidRouteId(id) || !isValidRouteId(milestoneId)) {
+    return NextResponse.json({ error: 'Invalid milestone ID' }, { status: 400 });
+  }
 
   let body: unknown;
   try {
@@ -62,6 +65,9 @@ export async function DELETE(
   if (auth instanceof NextResponse) return auth;
   const session = auth.session;
   const { id, milestoneId } = await params;
+  if (!isValidRouteId(id) || !isValidRouteId(milestoneId)) {
+    return NextResponse.json({ error: 'Invalid milestone ID' }, { status: 400 });
+  }
 
   try {
     const existing = await prisma.transactionMilestone.findFirst({

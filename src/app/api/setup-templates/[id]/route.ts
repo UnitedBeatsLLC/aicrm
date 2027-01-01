@@ -3,6 +3,7 @@ import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { parseBundle, summarizeBundle } from '@/lib/provisioning/bundle';
+import { isValidRouteId } from '@/lib/crm/validate';
 
 /** GET /api/setup-templates/[id] — one template with its full bundle. */
 export async function GET(
@@ -12,13 +13,17 @@ export async function GET(
   const guard = await requirePermission('settings', 'read');
   if (guard instanceof NextResponse) return guard;
 
-  const tenantId = await sessionTenantId();
-  if (!tenantId) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid template ID' }, { status: 400 });
+  }
 
   try {
+    const tenantId = await sessionTenantId();
+    if (!tenantId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const template = await prisma.setupTemplate.findFirst({
       where: { id, tenantId },
       select: { id: true, name: true, description: true, payload: true, createdAt: true, updatedAt: true },
@@ -54,13 +59,17 @@ export async function DELETE(
   const guard = await requirePermission('settings', 'delete');
   if (guard instanceof NextResponse) return guard;
 
-  const tenantId = await sessionTenantId();
-  if (!tenantId) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid template ID' }, { status: 400 });
+  }
 
   try {
+    const tenantId = await sessionTenantId();
+    if (!tenantId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const existing = await prisma.setupTemplate.findFirst({
       where: { id, tenantId },
       select: { id: true },

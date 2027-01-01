@@ -4,7 +4,7 @@ import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
 import { sessionTenantId } from '@/lib/auth/tenant';
 import { parseBundle, summarizeBundle, type SetupBundle } from '@/lib/provisioning/bundle';
-import { parseBrandingSettingsStrict } from '@/lib/crm/validate';
+import { isValidRouteId, parseBrandingSettingsStrict } from '@/lib/crm/validate';
 
 type ApplyCounts = {
   settingsApplied: boolean;
@@ -39,13 +39,17 @@ export async function POST(
     return NextResponse.json({ error: 'Brokerage session required' }, { status: 401 });
   }
 
-  const tenantId = await sessionTenantId();
-  if (!tenantId) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid template ID' }, { status: 400 });
+  }
 
   try {
+    const tenantId = await sessionTenantId();
+    if (!tenantId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const template = await prisma.setupTemplate.findFirst({
       where: { id, tenantId },
       select: { id: true, payload: true },

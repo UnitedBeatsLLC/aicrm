@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
-import { parseMilestoneCreate } from '@/lib/crm/validate';
+import { isValidRouteId, parseMilestoneCreate } from '@/lib/crm/validate';
 
 export async function POST(
   request: NextRequest,
@@ -11,6 +11,9 @@ export async function POST(
   if (auth instanceof NextResponse) return auth;
   const session = auth.session;
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid transaction ID' }, { status: 400 });
+  }
 
   let body: unknown;
   try {

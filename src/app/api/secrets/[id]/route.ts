@@ -7,7 +7,7 @@ import prisma from '@/lib/db/prisma';
 // The guard's narrowed type makes that shape unrepresentable.
 import { requirePermission } from '@/lib/auth/session-guard';
 import { encrypt, decrypt } from '@/lib/encryption';
-import { parseSecretPatch } from '@/lib/crm/validate';
+import { isValidRouteId, parseSecretPatch } from '@/lib/crm/validate';
 
 function safeParseMetadata(raw: string | null): unknown {
   if (!raw) return null;
@@ -33,6 +33,9 @@ export async function GET(
   const { brokerageId } = auth.session;
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid secret ID' }, { status: 400 });
+  }
 
   try {
     const secret = await prisma.secret.findFirst({
@@ -82,6 +85,9 @@ export async function PATCH(
   const { brokerageId } = auth.session;
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid secret ID' }, { status: 400 });
+  }
 
   try {
     const existing = await prisma.secret.findFirst({
@@ -147,6 +153,9 @@ export async function DELETE(
   const { brokerageId } = auth.session;
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid secret ID' }, { status: 400 });
+  }
 
   try {
     const existing = await prisma.secret.findFirst({

@@ -1,6 +1,6 @@
 {
   "name": "aicrm",
-  "version": "0.14.78",
+  "version": "0.14.79",
   "private": true,
   "scripts": {
     "dev": "next dev -p 3007",

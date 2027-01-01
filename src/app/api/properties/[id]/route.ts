@@ -5,7 +5,7 @@ import prisma from '@/lib/db/prisma';
 // Prisma drop the filter and turn `where: { id, brokerageId }` into `where: { id }` —
 // a cross-tenant read. The guard's narrowed type makes that unrepresentable.
 import { requirePermission } from '@/lib/auth/session-guard';
-import { parsePropertyPatch } from '@/lib/crm/validate';
+import { isValidRouteId, parsePropertyPatch } from '@/lib/crm/validate';
 
 export async function GET(
   request: NextRequest,
@@ -16,6 +16,9 @@ export async function GET(
   const { brokerageId } = auth.session;
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid property id' }, { status: 400 });
+  }
 
   try {
     const property = await prisma.property.findUnique({
@@ -55,6 +58,9 @@ export async function PATCH(
   const { brokerageId } = auth.session;
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid property id' }, { status: 400 });
+  }
 
   try {
     const existing = await prisma.property.findUnique({
@@ -135,6 +141,9 @@ export async function DELETE(
   const { brokerageId } = auth.session;
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid property id' }, { status: 400 });
+  }
 
   try {
     const existing = await prisma.property.findUnique({

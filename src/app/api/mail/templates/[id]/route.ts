@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db/prisma';
 import { requirePermission } from '@/lib/auth/session-guard';
-import { parseMailTemplatePatch } from '@/lib/crm/validate';
+import { isValidRouteId, parseMailTemplatePatch } from '@/lib/crm/validate';
 
 export async function PATCH(
   request: NextRequest,
@@ -16,6 +16,9 @@ export async function PATCH(
   }
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid template id' }, { status: 400 });
+  }
 
   let body: unknown;
   try {
@@ -59,6 +62,9 @@ export async function DELETE(
   }
 
   const { id } = await params;
+  if (!isValidRouteId(id)) {
+    return NextResponse.json({ error: 'Invalid template id' }, { status: 400 });
+  }
 
   try {
     const existing = await prisma.mailTemplate.findFirst({
